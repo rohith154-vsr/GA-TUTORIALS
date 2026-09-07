@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>CSE Doubt Solver</title>
+
+    <link rel="stylesheet" href="style.css">
+
+</head>
+
+<body>
+
+    <div class="app">
+
+        <!-- Sidebar -->
+
+        <aside class="sidebar">
+
+            <div class="logo">
+
+                <div class="logo-icon">
+                    CSE
+                </div>
+
+                <div>
+                    <h2>CSE Doubt Solver</h2>
+                    <p>AI Learning Assistant</p>
+                </div>
+
+            </div>
+
+
+            <button id="newChatBtn" class="new-chat">
+                + New Chat
+            </button>
+
+
+            <div class="sidebar-section">
+
+                <h3>Topics</h3>
+
+                <button class="topic-btn">
+                    Data Structures
+                </button>
+
+                <button class="topic-btn">
+                    Algorithms
+                </button>
+
+                <button class="topic-btn">
+                    DBMS
+                </button>
+
+                <button class="topic-btn">
+                    Operating Systems
+                </button>
+
+                <button class="topic-btn">
+                    Computer Networks
+                </button>
+
+                <button class="topic-btn">
+                    OOP
+                </button>
+
+                <button class="topic-btn">
+                    AI / ML
+                </button>
+
+            </div>
+
+
+            <div class="sidebar-bottom">
+
+                <p>Powered by Gemini AI</p>
+
+            </div>
+
+        </aside>
+
+
+        <!-- Main area -->
+
+        <main class="main">
+
+            <header class="header">
+
+                <div>
+
+                    <h1>CSE Doubt Solver</h1>
+
+                    <p>
+                        Ask anything about Computer Science
+                    </p>
+
+                </div>
+
+                <div class="status">
+
+                    <span class="status-dot"></span>
+
+                    AI Online
+
+                </div>
+
+            </header>
+
+
+            <!-- Chat messages -->
+
+            <section id="chatBox" class="chat-box">
+
+                <div class="welcome">
+
+                    <div class="welcome-icon">
+                        🤖
+                    </div>
+
+                    <h2>
+                        Hello! I'm your CSE Doubt Solver.
+                    </h2>
+
+                    <p>
+                        Ask me any Computer Science question
+                        and I'll explain it step by step.
+                    </p>
+
+
+                    <div class="suggestions">
+
+                        <button class="suggestion">
+                            What is a deadlock?
+                        </button>
+
+                        <button class="suggestion">
+                            Explain binary search
+                        </button>
+
+                        <button class="suggestion">
+                            What is normalization in DBMS?
+                        </button>
+
+                        <button class="suggestion">
+                            Explain OOP concepts
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- Loading -->
+
+            <div id="loading" class="loading hidden">
+
+                <div class="typing">
+
+                    <span></span>
+                    <span></span>
+                    <span></span>
+
+                </div>
+
+                Gemini is thinking...
+
+            </div>
+
+
+            <!-- Input -->
+
+            <div class="input-area">
+
+                <div class="input-container">
+
+                    <textarea
+                        id="messageInput"
+                        placeholder="Ask your CSE doubt..."
+                        rows="1">
+                    </textarea>
+
+                    <button id="sendBtn" class="send-btn">
+
+                        ➤
+
+                    </button>
+
+                </div>
+
+                <p class="disclaimer">
+
+                    CSE Doubt Solver uses Gemini AI.
+                    Always verify important information.
+
+                </p>
+
+            </div>
+
+        </main>
+
+    </div>
+
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>
