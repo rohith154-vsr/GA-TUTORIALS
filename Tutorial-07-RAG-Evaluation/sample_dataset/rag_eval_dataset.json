@@ -1,0 +1,50 @@
+[
+  {
+    "id": "EVAL-01",
+    "question": "What is the primary purpose of sliding-window chunk overlap in document chunking?",
+    "ground_truth_answer": "Sliding-window chunk overlap preserves critical semantic propositions that span across arbitrary split boundaries, preventing retrieval failures where queries require concepts divided between chunks.",
+    "ground_truth_page": 2,
+    "ground_truth_chunk_id": 2,
+    "is_in_domain": true
+  },
+  {
+    "id": "EVAL-02",
+    "question": "How does FAISS index dense continuous vector embeddings?",
+    "ground_truth_answer": "FAISS indexes normalized dense vector embeddings using IndexFlatIP or IndexFlatL2 to perform high-speed nearest-neighbor similarity search with constant or sub-linear latency.",
+    "ground_truth_page": 3,
+    "ground_truth_chunk_id": 4,
+    "is_in_domain": true
+  },
+  {
+    "id": "EVAL-03",
+    "question": "What role does the central coordinator agent play in a multi-agent system?",
+    "ground_truth_answer": "The central coordinator agent decomposes tasks, schedules specialized worker agents, synthesizes intermediate outputs, and guarantees overall workflow consistency.",
+    "ground_truth_page": 4,
+    "ground_truth_chunk_id": 6,
+    "is_in_domain": true
+  },
+  {
+    "id": "EVAL-04",
+    "question": "What core weaknesses of standard parametric LLMs does RAG solve?",
+    "ground_truth_answer": "RAG mitigates hallucination and temporal knowledge staleness by dynamically injecting external retrieved document passages into the model's context window.",
+    "ground_truth_page": 1,
+    "ground_truth_chunk_id": 0,
+    "is_in_domain": true
+  },
+  {
+    "id": "EVAL-05",
+    "question": "What character sizes are recommended for sliding-window chunking in enterprise pipelines?",
+    "ground_truth_answer": "A standard configuration employs 1000 characters chunk size with 150 characters sliding overlap.",
+    "ground_truth_page": 2,
+    "ground_truth_chunk_id": 2,
+    "is_in_domain": true
+  },
+  {
+    "id": "EVAL-06",
+    "question": "How is a modern automobile assembled on an industrial manufacturing line?",
+    "ground_truth_answer": "I could not find the answer in the uploaded document.",
+    "ground_truth_page": null,
+    "ground_truth_chunk_id": null,
+    "is_in_domain": false
+  }
+]

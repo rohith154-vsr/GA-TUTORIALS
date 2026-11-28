@@ -1,0 +1,2 @@
+# TripMind AI Test Suite
+
