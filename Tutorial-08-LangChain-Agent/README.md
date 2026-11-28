@@ -29,8 +29,10 @@ To implement a genuine, autonomous AI agent using modern LangChain tool-calling 
 ## 3. Technology Stack
 
 - **Python 3.10+ / 3.11**
-- **LangChain & LangChain-Core (v0.2+):** Tool decorators and agent schema bindings
-- **Python AST:** Safe, injection-free mathematical expression parsing
+- **LangChain & LangChain-Core (v0.2+):** Tool decorators (`@tool`), message types (`HumanMessage`, `SystemMessage`, `ToolMessage`), and agent schema bindings (`bind_tools`)
+- **LangChain Google GenAI (`langchain-google-genai`):** Modern `ChatGoogleGenerativeAI` model integration with tool calling
+- **Pydantic (v2):** Strict schema definition and validation for all tool arguments
+- **Python AST:** Safe, injection-free mathematical expression evaluation
 - **Jupyter Notebook & Modular Python:** Interactive and CLI execution modes
 
 ---
@@ -61,22 +63,43 @@ jupyter notebook tutorial_08.ipynb
 
 ---
 
-## 6. Expected Output
+## 6. Execution Modes & Expected Output
 
-- **Math Query Output:**
-  ```
-  💭 AGENT THOUGHT: The user query requires exact numerical calculation. I will select the 'calculate' tool.
-  ⚡ ACTION: Calling tool 'calculate' with parameter: '144 / 12 + 25 * 4'
-  👁️ OBSERVATION: Calculation Result: 144 / 12 + 25 * 4 = 112.0
-  🎯 FINAL ANSWER: Calculation Result: 144 / 12 + 25 * 4 = 112.0
-  ```
-- **Academic Query Output:** Dispatches `academic_search` and outputs verified literature on Transformer self-attention.
-- **Weather Query Output:** Dispatches `get_weather` and outputs temperature, condition, and advisory for Bangalore.
+The agent supports two operational modes:
+1. **Live Autonomous LLM Tool-Calling Mode (when `GEMINI_API_KEY` is configured):**
+   - Dispatches query to `ChatGoogleGenerativeAI(model="gemini-1.5-flash")`.
+   - The foundation model evaluates Pydantic schemas and emits structured tool calls.
+   - The tool executes, and its output is wrapped into a `ToolMessage` and returned to the LLM.
+   - The LLM synthesizes a final response grounded in the tool's findings.
+
+2. **Deterministic Heuristic Fallback Mode (when offline or no API key):**
+   - Explicitly identified in console logs:
+     ```
+     [MODE: DETERMINISTIC HEURISTIC FALLBACK]
+     NOTE: GEMINI_API_KEY not configured. Running deterministic dispatcher.
+     (This mode is a verified offline fallback, NOT autonomous LLM reasoning.)
+     ```
+   - Matches intent via validated rule patterns and executes the tool via `tool.invoke()`.
+
+### Example Execution Trace:
+```
+===========================================================================
+USER GOAL: "What is 144 / 12 + 25 * 4?"
+===========================================================================
+⚙️  [FALLBACK DISPATCH]: Invoking tool 'calculate' with {'expression': '144 / 12 + 25 * 4'}
+📊 [TOOL OBSERVATION]: Calculation Result: 144 / 12 + 25 * 4 = 112.0
+
+💬 [FINAL OUTPUT]:
+According to the calculate tool observation:
+Calculation Result: 144 / 12 + 25 * 4 = 112.0
+```
+
 - **Architecture Diagram:** Saved to [`resources/agent_architecture_diagram.png`](file:///Tutorial-08-LangChain-Agent/resources/agent_architecture_diagram.png).
 
 ---
 
 ## 7. Important Academic Observations
 
-- **Docstring As Schema:** Modern tool-calling models treat docstrings as functional contracts; ambiguous descriptions lead to tool hallucination or misrouting.
-- **Bridging the Probabilistic-Deterministic Gap:** LLMs are inherently probabilistic text predictors; connecting them to deterministic tools (like Python AST math evaluators) yields 100% calculation accuracy.
+- **Pydantic Tool Schemas:** In modern tool-calling agents, tool docstrings and Pydantic field schemas form the functional specification passed to the foundation model for intent classification and argument extraction.
+- **Transparent Operational Modes:** Distinguishes genuine foundation-model tool selection from pattern-matched offline fallbacks, maintaining academic integrity.
+- **Deterministic Reliability:** Connecting LLMs to deterministic execution tools (such as safe AST evaluators) eliminates symbolic hallucinations and guarantees exact mathematical precision.

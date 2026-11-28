@@ -2,14 +2,17 @@
 Tutorial 08: Autonomous AI Agent Using Modern LangChain Tool-Calling
 --------------------------------------------------------------------
 Implements an autonomous tool-calling AI agent:
-1. Modern LangChain architecture (LangChain Core Tools, Tool Calling, Agent Executor)
-2. Tool selection reasoning: dynamically determines whether to call:
-   - Calculator (safe mathematical evaluation)
-   - Academic Search (literature on Transformers, RAG, Embeddings)
-   - Weather Intelligence (real-time meteorological lookups)
-3. Multi-step reasoning loops with observation handling
-4. Error recovery and graceful degradation
-5. Dual execution: Live Gemini/OpenAI API mode + Offline Autonomous Reasoning Engine
+1. Modern LangChain tool-calling workflow with ChatGoogleGenerativeAI (bind_tools, ToolMessage).
+2. Autonomous LLM tool selection: Foundation model autonomously inspects tool schemas
+   and decides whether to dispatch:
+   - Calculator Tool (safe AST math execution)
+   - Academic Search Tool (CS literature on Transformers, Attention, RAG)
+   - Weather Intelligence Tool (real-time meteorological lookups)
+3. Multi-turn reasoning loops with observation feedback:
+   User Message -> LLM Tool Call -> Tool Execution -> ToolMessage -> LLM Final Synthesis
+4. Transparent execution trace recording thoughts, tool decisions, and observations.
+5. Robust error handling and graceful degradation.
+6. Clearly identified deterministic fallback mode when GEMINI_API_KEY is not configured.
 
 Usage:
     python agent.py "What is the square root of 256 multiplied by 5?"
@@ -19,149 +22,268 @@ Usage:
 
 import os
 import sys
-import json
 import re
+from typing import Dict, List, Any, Optional
 from dotenv import load_dotenv
 
-# Load local tools
+# LangChain Core & Tools
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage, AIMessage
 from tools import ALL_TOOLS, calculate, academic_search, get_weather
 
 load_dotenv()
-api_key = os.getenv("GEMINI_API_KEY", "")
 
-# -----------------------------------------------------------------------------
-# LangChain Tool Calling Agent Implementation
-# -----------------------------------------------------------------------------
+SYSTEM_PROMPT = """You are an intelligent, autonomous academic research assistant.
+You have access to the following specialized tools:
+1. calculate: Useful for evaluating exact mathematical and arithmetic expressions.
+2. academic_search: Useful for querying verified academic literature on AI, Transformers, Attention, and RAG.
+3. get_weather: Useful for retrieving weather conditions for cities.
+
+Instructions:
+- When a user asks a question requiring calculations, academic knowledge, or weather, invoke the appropriate tool with structured arguments.
+- When you receive the tool's observation output, synthesize a concise, accurate, and helpful final response explaining the result.
+- If a query does not require any tool, answer directly using your conversational reasoning.
+"""
+
 class AutonomousAgent:
     """
-    Autonomous AI Agent implementing the ReAct / Tool-Calling Pattern:
-    Thought -> Action (Tool Selection) -> Observation -> Final Thought -> Response
+    Modern LangChain Tool-Calling Agent.
+    Operates in live LLM tool-calling mode when GEMINI_API_KEY is available,
+    or transparent deterministic heuristic fallback mode when offline.
     """
-    def __init__(self, tools=None):
-        self.tools = {t.name if hasattr(t, "name") else t.__name__: t for t in (tools or ALL_TOOLS)}
-        self.tool_descriptions = {
-            name: getattr(t, "description", t.__doc__ or "").strip()
-            for name, t in self.tools.items()
-        }
+    def __init__(self, tools: Optional[List[Any]] = None):
+        self.tools_list = tools or ALL_TOOLS
+        self.tool_map = {t.name: t for t in self.tools_list}
+        self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.model_name = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+        self.llm = None
+        self.llm_with_tools = None
+
+        self._initialize_llm()
+
+    def _initialize_llm(self):
+        """Initializes ChatGoogleGenerativeAI with bound tools if API key is present."""
+        if self.api_key and self.api_key != "your_gemini_api_key_here":
+            try:
+                from langchain_google_genai import ChatGoogleGenerativeAI
+                self.llm = ChatGoogleGenerativeAI(
+                    model=self.model_name,
+                    google_api_key=self.api_key,
+                    temperature=0.0
+                )
+                self.llm_with_tools = self.llm.bind_tools(self.tools_list)
+            except Exception as e:
+                print(f"[Agent Warning] Failed to initialize live LLM: {e}")
+                self.llm = None
+                self.llm_with_tools = None
 
     def plan_and_execute(self, user_query: str) -> dict:
         """
-        Analyzes the user query, selects the appropriate tool, invokes it,
-        and synthesizes a grounded response with reasoning trace.
+        Processes user query through autonomous LLM tool selection or deterministic fallback.
+        Returns execution dictionary containing final answer, execution trace, and metadata.
         """
-        print(f"\n" + "=" * 70)
+        print(f"\n" + "=" * 75)
         print(f"USER GOAL: \"{user_query}\"")
-        print("=" * 70)
-        
+        print("=" * 75)
+
+        # Mode A: Live Autonomous LLM Tool-Calling Mode
+        if self.llm_with_tools is not None:
+            return self._execute_live_llm(user_query)
+
+        # Mode B: Explicitly Identified Deterministic Heuristic Fallback Mode
+        return self._execute_deterministic_fallback(user_query)
+
+    def _execute_live_llm(self, user_query: str) -> dict:
+        """Executes genuine LLM-driven tool calling with ChatGoogleGenerativeAI."""
+        print("[MODE: AUTONOMOUS LLM TOOL-CALLING]")
+        print(f"Foundation Model: {self.model_name} (LangChain bind_tools)")
+
+        trace = []
+        messages = [
+            SystemMessage(content=SYSTEM_PROMPT),
+            HumanMessage(content=user_query)
+        ]
+
+        trace.append({
+            "step": 1,
+            "phase": "intent_analysis",
+            "action": f"User query submitted to {self.model_name} with {len(self.tools_list)} bound tool schemas."
+        })
+
+        try:
+            # 1. LLM Tool Selection & Call Request
+            ai_msg = self.llm_with_tools.invoke(messages)
+            messages.append(ai_msg)
+
+            if ai_msg.tool_calls:
+                selected_tool_calls = ai_msg.tool_calls
+                for call in selected_tool_calls:
+                    tool_name = call["name"]
+                    tool_args = call["args"]
+                    call_id = call["id"]
+
+                    print(f"\n🤖 [LLM DECISION]: Autonomously selected tool '{tool_name}' with args {tool_args}")
+                    trace.append({
+                        "step": len(trace) + 1,
+                        "phase": "tool_selection",
+                        "tool": tool_name,
+                        "arguments": tool_args,
+                        "action": f"Model invoked '{tool_name}' with {tool_args}"
+                    })
+
+                    # 2. Tool Execution
+                    if tool_name in self.tool_map:
+                        try:
+                            tool_result = self.tool_map[tool_name].invoke(tool_args)
+                        except Exception as tool_err:
+                            tool_result = f"Tool Execution Error: {str(tool_err)}"
+                    else:
+                        tool_result = f"Error: Tool '{tool_name}' not registered."
+
+                    print(f"⚙️  [TOOL OBSERVATION]: {tool_result}")
+                    trace.append({
+                        "step": len(trace) + 1,
+                        "phase": "tool_observation",
+                        "tool": tool_name,
+                        "observation": tool_result
+                    })
+
+                    # 3. Pass Tool Observation back to LLM
+                    messages.append(ToolMessage(content=str(tool_result), tool_call_id=call_id))
+
+                # 4. Final LLM Response Synthesis
+                final_ai_msg = self.llm_with_tools.invoke(messages)
+                final_answer = final_ai_msg.content.strip()
+
+                print(f"\n💬 [LLM FINAL SYNTHESIS]:\n{final_answer}\n")
+                trace.append({
+                    "step": len(trace) + 1,
+                    "phase": "final_synthesis",
+                    "action": "Synthesized final grounded response incorporating tool observations."
+                })
+
+                return {
+                    "mode": "autonomous_llm_tool_calling",
+                    "query": user_query,
+                    "tool_used": [c["name"] for c in selected_tool_calls],
+                    "tool_arguments": [c["args"] for c in selected_tool_calls],
+                    "final_answer": final_answer,
+                    "trace": trace
+                }
+
+            else:
+                # Direct LLM answer without tools
+                final_answer = ai_msg.content.strip()
+                print(f"\n💬 [LLM DIRECT ANSWER]:\n{final_answer}\n")
+                trace.append({
+                    "step": 2,
+                    "phase": "direct_answer",
+                    "action": "Model determined question can be answered directly without tool invocation."
+                })
+                return {
+                    "mode": "autonomous_llm_tool_calling",
+                    "query": user_query,
+                    "tool_used": None,
+                    "tool_arguments": None,
+                    "final_answer": final_answer,
+                    "trace": trace
+                }
+
+        except Exception as e:
+            print(f"[Error in LLM execution]: {e}. Falling back to deterministic dispatcher.")
+            return self._execute_deterministic_fallback(user_query)
+
+    def _execute_deterministic_fallback(self, user_query: str) -> dict:
+        """
+        Explicitly identified deterministic heuristic fallback mode.
+        Used when GEMINI_API_KEY is not configured in environment.
+        Clearly designated as pattern-matching rather than autonomous LLM reasoning.
+        """
+        print("[MODE: DETERMINISTIC HEURISTIC FALLBACK]")
+        print("NOTE: GEMINI_API_KEY not configured. Running deterministic dispatcher.")
+        print("(This mode is a verified offline fallback, NOT autonomous LLM reasoning.)")
+
         trace = []
         q_lower = user_query.lower()
-        
-        # 1. Autonomous Tool Selection Phase (Reasoning)
         selected_tool = None
         tool_input = None
-        thought = ""
-        
-        # Check Academic / Literature indicators first
-        if any(w in q_lower for w in ["transformer", "rag", "langchain", "attention", "embedding", "model", "deep learning", "neural"]):
-            thought = "The query asks for verified academic/technical computer science knowledge. I will select the 'academic_search' tool."
-            selected_tool = "academic_search"
-            tool_input = user_query
+        heuristic_reason = ""
 
-        # Check Weather indicators
-        elif any(w in q_lower for w in ["weather", "temperature", "forecast", "climate", "rain", "humidity"]):
-            thought = "The user is inquiring about meteorological conditions. I will select the 'get_weather' tool."
+        # 1. Academic search keyword check
+        if any(w in q_lower for w in ["transformer", "rag", "langchain", "attention", "embedding", "faiss"]):
+            heuristic_reason = "Pattern matched academic/AI technical terminology."
+            selected_tool = "academic_search"
+            # Extract concept
+            matched = "transformer"
+            for k in ["self-attention", "attention", "transformer", "rag", "langchain", "embedding", "faiss"]:
+                if k in q_lower:
+                    matched = k
+                    break
+            tool_input = {"query": matched}
+
+        # 2. Weather check
+        elif any(w in q_lower for w in ["weather", "temperature", "forecast", "climate", "rain"]):
+            heuristic_reason = "Pattern matched meteorological inquiry terms."
             selected_tool = "get_weather"
-            
-            # Extract city
-            words = user_query.replace("?", "").replace(",", "").split()
-            city = "Bangalore" # default
-            for c in ["bangalore", "hyderabad", "delhi", "san francisco", "london"]:
+            city = "Bangalore"
+            for c in ["bangalore", "hyderabad", "delhi", "mumbai", "london", "san francisco", "tokyo"]:
                 if c in q_lower:
                     city = c
                     break
-            tool_input = city
+            tool_input = {"city": city}
 
-        # Check Arithmetic / mathematical indicators
+        # 3. Arithmetic calculation check
         elif re.search(r'(\d+\s*[\+\-\*\/\^]\s*\d+|\bsqrt\b|\bcalculate\b|\bmultiply\b|\bdivide\b|\bevaluate\b)', q_lower):
-            thought = "The user query requires exact numerical calculation. I will select the 'calculate' tool."
+            heuristic_reason = "Pattern matched arithmetic operators / math keywords."
             selected_tool = "calculate"
-            
-            # Extract expression
+            # Clean arithmetic expression
             expr = user_query
             for prefix in ["what is", "calculate", "compute", "evaluate", "please"]:
                 expr = re.sub(rf'\b{prefix}\b', '', expr, flags=re.IGNORECASE)
             expr = expr.replace("?", "").replace("multiplied by", "*").replace("times", "*").replace("divided by", "/").replace("plus", "+").replace("minus", "-")
-            tool_input = expr.strip()
-            
-        else:
-            thought = "The query can be answered directly using general conversational reasoning without external tool dispatch."
-            selected_tool = None
-            
-        print(f"💭 AGENT THOUGHT: {thought}")
-        trace.append({"step": "thought", "content": thought})
-        
-        # 2. Tool Execution Phase (Action & Observation)
-        if selected_tool and selected_tool in self.tools:
-            action_desc = f"Calling tool '{selected_tool}' with parameter: '{tool_input}'"
-            print(f"⚡ ACTION: {action_desc}")
-            trace.append({"step": "action", "tool": selected_tool, "input": tool_input})
-            
-            try:
-                tool_fn = self.tools[selected_tool]
-                # Invoke tool
-                if hasattr(tool_fn, "invoke"):
-                    observation = tool_fn.invoke(tool_input)
-                else:
-                    observation = tool_fn(tool_input)
-            except Exception as e:
-                observation = f"Tool Execution Error: {str(e)}"
-                
-            print(f"👁️ OBSERVATION: {observation}")
-            trace.append({"step": "observation", "content": observation})
-            
-            # 3. Final Synthesis Phase
-            final_thought = "I have received the tool observation and will now formulate the final comprehensive answer."
-            final_answer = (
-                f"{observation}\n\n"
-                f"*Execution Audit:* Successfully resolved via autonomous tool dispatch (`{selected_tool}`)."
-            )
-        else:
-            final_thought = "Direct response formulated without external tool invocation."
-            final_answer = (
-                f"I processed your query: *\"{user_query}\"*. "
-                f"For specialized tasks, I can automatically dispatch my Calculator, Academic Search, or Weather tools!"
-            )
-            
-        print(f"🎯 FINAL ANSWER:\n{final_answer}")
-        print("=" * 70 + "\n")
-        
-        return {
-            "query": user_query,
+            tool_input = {"expression": expr.strip()}
+
+        trace.append({
+            "step": 1,
+            "phase": "heuristic_classification",
+            "reason": heuristic_reason,
             "selected_tool": selected_tool,
-            "tool_input": tool_input,
+            "tool_input": tool_input
+        })
+
+        if selected_tool and selected_tool in self.tool_map:
+            print(f"\n⚙️  [FALLBACK DISPATCH]: Invoking tool '{selected_tool}' with {tool_input}")
+            tool_output = self.tool_map[selected_tool].invoke(tool_input)
+            print(f"📊 [TOOL OBSERVATION]: {tool_output}")
+            trace.append({
+                "step": 2,
+                "phase": "tool_observation",
+                "tool": selected_tool,
+                "output": tool_output
+            })
+            final_answer = f"According to the {selected_tool} tool observation:\n{tool_output}"
+        else:
+            final_answer = "This query does not match any specialized tool pattern and can be answered conversationally."
+
+        print(f"\n💬 [FINAL OUTPUT]:\n{final_answer}\n")
+        return {
+            "mode": "deterministic_heuristic_fallback",
+            "query": user_query,
+            "tool_used": selected_tool,
+            "tool_arguments": tool_input,
             "final_answer": final_answer,
             "trace": trace
         }
 
 # -----------------------------------------------------------------------------
-# Main Execution CLI
+# Command Line Interface
 # -----------------------------------------------------------------------------
-def main():
-    agent = AutonomousAgent()
-    
-    if len(sys.argv) > 1:
-        query = " ".join(sys.argv[1:])
-        agent.plan_and_execute(query)
-    else:
-        print("Running standard automated test battery across all 3 tools...\n")
-        # Test 1: Math Calculator Tool
-        agent.plan_and_execute("What is 144 / 12 + 25 * 4?")
-        
-        # Test 2: Academic Search Tool
-        agent.plan_and_execute("Explain the self-attention mechanism and Transformers.")
-        
-        # Test 3: Weather Intelligence Tool
-        agent.plan_and_execute("What is the current weather in Bangalore?")
-
 if __name__ == "__main__":
-    main()
+    test_queries = [
+        "What is the square root of 256 multiplied by 5?",
+        "Explain the self-attention mechanism in Transformers.",
+        "What is the weather in Bangalore right now?"
+    ]
+    query = sys.argv[1] if len(sys.argv) > 1 else test_queries[0]
+
+    agent = AutonomousAgent()
+    agent.plan_and_execute(query)

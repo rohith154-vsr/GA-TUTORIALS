@@ -69,11 +69,12 @@ This capstone project serves as the culmination of the entire **Generative and A
 ## 3. Technology Stack
 
 - **Python 3.10+ / 3.11**
-- **FastAPI & Uvicorn:** Production REST API service
-- **Streamlit:** Interactive web interface
-- **PyMuPDF (`fitz`):** Multi-page PDF text extraction
-- **FAISS-CPU & NumPy:** High-speed vector similarity search
-- **Google Generative AI SDK:** Gemini 1.5 Flash foundation model
+- **Sentence-Transformers:** `all-MiniLM-L6-v2` dense embedding generation (384-dimensional coordinates)
+- **FAISS-CPU & NumPy:** `faiss.IndexFlatIP` with L2 vector normalization for exact cosine similarity nearest-neighbor retrieval
+- **FastAPI & Uvicorn:** Production asynchronous REST API service
+- **Streamlit:** Interactive web dashboard with real-time multi-agent execution traces
+- **PyMuPDF (`fitz`):** Multi-page PDF text extraction with page-level metadata
+- **Google Generative AI SDK:** Gemini 1.5 Flash foundation model integration
 - **Pydantic v2 & Pytest:** Data validation and automated integration tests
 
 ---
