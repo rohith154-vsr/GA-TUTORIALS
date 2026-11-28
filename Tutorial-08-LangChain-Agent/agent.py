@@ -6,8 +6,8 @@ Implements an autonomous tool-calling AI agent:
 2. Autonomous LLM tool selection: Foundation model autonomously inspects tool schemas
    and decides whether to dispatch:
    - Calculator Tool (safe AST math execution)
-   - Academic Search Tool (CS literature on Transformers, Attention, RAG)
-   - Weather Intelligence Tool (real-time meteorological lookups)
+   - Academic Search Tool (Sample Academic Knowledge Lookup: local CS concepts on Transformers, Attention, RAG)
+   - Weather Tool (Sample Weather Data Tool: static demonstration weather data)
 3. Multi-turn reasoning loops with observation feedback:
    User Message -> LLM Tool Call -> Tool Execution -> ToolMessage -> LLM Final Synthesis
 4. Transparent execution trace recording thoughts, tool decisions, and observations.
@@ -17,7 +17,7 @@ Implements an autonomous tool-calling AI agent:
 Usage:
     python agent.py "What is the square root of 256 multiplied by 5?"
     python agent.py "Explain the self-attention mechanism in Transformers."
-    python agent.py "What is the weather in Bangalore right now?"
+    python agent.py "What is the demonstration sample weather for Bangalore?"
 """
 
 import os
@@ -36,10 +36,10 @@ SYSTEM_PROMPT = """You are an intelligent academic demonstration research assist
 You have access to the following specialized tools:
 1. calculate: Useful for evaluating exact mathematical and arithmetic expressions safely using Python AST.
 2. academic_search: Useful for looking up concepts in a local sample academic AI/CS knowledge base (topics: Transformers, RAG, Attention, LangChain, Embeddings, FAISS).
-3. get_weather: Useful for retrieving demonstration sample weather data for supported cities.
+3. get_weather: Useful for retrieving demonstration sample weather data for supported cities (returns static sample values, not live observations).
 
 Instructions:
-- When a user asks a question requiring calculations, sample academic concepts, or sample weather, invoke the appropriate tool with structured arguments.
+- When a user asks a question requiring calculations, sample academic concepts, or sample weather data, invoke the appropriate tool with structured arguments.
 - When you receive the tool's observation output, synthesize a concise, accurate, and helpful final response explaining the result.
 - Clearly identify sample demonstration data where applicable.
 - If a query does not require any tool, answer directly using your conversational reasoning.
@@ -223,7 +223,7 @@ class AutonomousAgent:
 
         # 2. Weather check
         elif any(w in q_lower for w in ["weather", "temperature", "forecast", "climate", "rain"]):
-            heuristic_reason = "Pattern matched meteorological inquiry terms."
+            heuristic_reason = "Pattern matched weather lookup terms (sample demonstration data)."
             selected_tool = "get_weather"
             city = "Bangalore"
             for c in ["bangalore", "hyderabad", "delhi", "mumbai", "london", "san francisco", "tokyo"]:
@@ -282,7 +282,7 @@ if __name__ == "__main__":
     test_queries = [
         "What is the square root of 256 multiplied by 5?",
         "Explain the self-attention mechanism in Transformers.",
-        "What is the weather in Bangalore right now?"
+        "What is the demonstration sample weather for Bangalore?"
     ]
     query = sys.argv[1] if len(sys.argv) > 1 else test_queries[0]
 

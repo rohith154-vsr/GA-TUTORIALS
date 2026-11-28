@@ -94,6 +94,8 @@ CORPUS_CHUNKS = [
 # -----------------------------------------------------------------------------
 def cosine_similarity(v1: np.ndarray, v2: np.ndarray) -> float:
     """Computes cosine similarity between two 1D vectors."""
+    v1 = np.asarray(v1).flatten()
+    v2 = np.asarray(v2).flatten()
     dot = np.dot(v1, v2)
     norm1, norm2 = np.linalg.norm(v1), np.linalg.norm(v2)
     if norm1 == 0 or norm2 == 0:
@@ -160,7 +162,11 @@ class RAGEvaluator:
         """
         Generates answer. If GEMINI_API_KEY is configured, calls Gemini.
         Otherwise, uses grounded extractive synthesis citing document page numbers.
+        If top_chunks is empty, safely returns standard no-context response without crashing.
         """
+        if not top_chunks:
+            return "I could not find the answer in the uploaded document."
+
         api_key = os.getenv("GEMINI_API_KEY", "")
         context_str = "\n".join([f"[Page {c['page']}]: {c['text']}" for c, _, _ in top_chunks[:2]])
 
@@ -187,6 +193,8 @@ class RAGEvaluator:
         top_c = top_chunks[0][0]
         sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', top_c["text"]) if len(s.strip()) > 10]
         selected = sentences[:2] if len(sentences) >= 2 else sentences
+        if not selected:
+            return f"Based on [Page {top_c['page']}], {top_c['text'][:120]}..."
         return f"Based on [Page {top_c['page']}], " + " ".join(selected)
 
     def evaluate_all(self, k: int = 4, ood_threshold: float = 0.40) -> tuple:
@@ -214,16 +222,21 @@ class RAGEvaluator:
 
             # 1. Retrieval using FAISS + SentenceTransformer
             retrieved = self.retrieve(q, k=k)
-            ret_chunk_ids = [r[0]["chunk_id"] for r in retrieved]
-            top_chunk, top_similarity, _ = retrieved[0]
+            if retrieved:
+                ret_chunk_ids = [r[0]["chunk_id"] for r in retrieved]
+                top_chunk, top_similarity, _ = retrieved[0]
+            else:
+                ret_chunk_ids = []
+                top_chunk = {"chunk_id": -1, "page": 1, "text": ""}
+                top_similarity = 0.0
 
             # 2. Retrieval Metrics (Categorized strictly by domain)
             if is_in_domain:
-                hit = 1 if gt_chunk_id in ret_chunk_ids else 0
-                precision_k = hit / k
+                hit = 1 if (gt_chunk_id is not None and gt_chunk_id in ret_chunk_ids) else 0
+                precision_k = (hit / k) if k > 0 else 0.0
                 recall_k = 1.0 if hit else 0.0
 
-                if gt_chunk_id in ret_chunk_ids:
+                if hit and gt_chunk_id in ret_chunk_ids:
                     rank = ret_chunk_ids.index(gt_chunk_id) + 1
                     rr = 1.0 / rank
                 else:
@@ -248,9 +261,12 @@ class RAGEvaluator:
             generated_ans = self.generate_answer(q, retrieved, is_in_domain)
 
             # 4. Context Relevance (Cosine between Query & Top Context Chunk)
-            q_emb = self.encoder.encode(q, convert_to_numpy=True)
-            ctx_emb = self.encoder.encode(top_chunk["text"], convert_to_numpy=True)
-            context_relevance = max(0.0, cosine_similarity(q_emb, ctx_emb) * 100)
+            if top_chunk["text"].strip():
+                q_emb = self.encoder.encode(q, convert_to_numpy=True)
+                ctx_emb = self.encoder.encode(top_chunk["text"], convert_to_numpy=True)
+                context_relevance = max(0.0, cosine_similarity(q_emb, ctx_emb) * 100)
+            else:
+                context_relevance = 0.0
 
             # 5. Answer Correctness (Combined Semantic Cosine + Lexical Token F1)
             ans_emb = self.encoder.encode(generated_ans, convert_to_numpy=True)
@@ -264,14 +280,14 @@ class RAGEvaluator:
             if not claims:
                 claims = [generated_ans]
 
-            retrieved_context_full = " ".join([r[0]["text"] for r in retrieved])
-            ctx_sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', retrieved_context_full) if len(s.strip()) > 8]
+            retrieved_context_full = " ".join([r[0]["text"] for r in retrieved]) if retrieved else ""
+            ctx_sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', retrieved_context_full) if len(s.strip()) > 8] if retrieved_context_full else []
             ctx_sent_embs = self.encoder.encode(ctx_sentences, convert_to_numpy=True) if ctx_sentences else []
 
             supported = 0
             for claim in claims:
-                if not is_in_domain and "could not find the answer" in generated_ans.lower():
-                    # Grounded negative rejection
+                if "could not find the answer" in generated_ans.lower():
+                    # Grounded negative rejection (safe response for unanswerable / empty context / OOD)
                     supported += 1
                 elif len(ctx_sent_embs) > 0:
                     c_emb = self.encoder.encode(claim, convert_to_numpy=True)
@@ -280,14 +296,14 @@ class RAGEvaluator:
                     if max_sim >= 0.65:
                         supported += 1
 
-            grounding_est_pct = (supported / len(claims)) * 100.0
+            grounding_est_pct = (supported / len(claims)) * 100.0 if claims else 100.0
             unsupported_claim_pct = 100.0 - grounding_est_pct
 
             results.append({
                 "ID": q_id,
                 "Question": q[:40] + "...",
                 "Target Chunk": f"Chunk #{gt_chunk_id}" if gt_chunk_id is not None else "None (OOD)",
-                "Top Chunk": f"Chunk #{top_chunk['chunk_id']} (P.{top_chunk['page']})",
+                "Top Chunk": f"Chunk #{top_chunk['chunk_id']} (P.{top_chunk['page']})" if top_chunk['chunk_id'] >= 0 else "None (Empty)",
                 "Top Sim": round(top_similarity, 3),
                 "Precision@4": round(precision_k, 2) if not np.isnan(precision_k) else "N/A",
                 "Recall@4": round(recall_k, 2) if not np.isnan(recall_k) else "N/A",

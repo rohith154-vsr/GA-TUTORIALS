@@ -21,7 +21,7 @@ To implement a genuine, autonomous AI agent using modern LangChain tool-calling 
 4. **Three Specialized Operational Tools:**
    - **Calculator (`calculate`):** Safe Python Abstract Syntax Tree (AST) evaluation of mathematical expressions.
    - **Sample Academic Lookup (`academic_search`):** Educational conceptual lookup over a local demonstration knowledge base (Transformers, RAG, Attention, FAISS, Embeddings) with transparent notification for concepts not present in the demo repository.
-   - **Sample Weather Data Tool (`get_weather`):** Demonstration weather data lookup for supported cities, clearly identifying all returned metrics as static sample values rather than live meteorological observations.
+   - **Sample Weather Data Tool (`get_weather`):** Demonstration weather data lookup for supported cities, clearly identifying all returned metrics as static sample values rather than live observations.
 5. **Execution Traces:** Step-by-step observation handling and transparent execution auditing.
 
 ---
@@ -53,7 +53,7 @@ cp .env.example .env
 ```bash
 python agent.py "What is 144 / 12 + 25 * 4?"
 python agent.py "Explain the self-attention mechanism in Transformers."
-python agent.py "What is the weather in Bangalore right now?"
+python agent.py "What is the demonstration sample weather for Bangalore?"
 ```
 
 ### Option B: Interactive Demonstration Notebook

@@ -56,7 +56,7 @@ This capstone project serves as the culmination of the entire **Generative and A
 1. **PDF Document Ingestion & Chunking:** PyMuPDF (`fitz`) document parsing with 120-character sliding-window overlap to eliminate boundary proposition loss.
 2. **Dense FAISS Vector Indexing:** Normalized semantic coordinate generation enabling sub-millisecond nearest neighbor retrieval.
 3. **Specialized Multi-Agent Dispatch:**
-   - **Coordinator Agent (`coordinator_agent.py`):** Dynamically analyzes user inquiries using structured LLM routing when `GEMINI_API_KEY` is present, or transparent deterministic pattern routing when offline. Directs arithmetic sub-tasks to the Tool agent and document questions to the RAG agent.
+   - **Coordinator Agent (`coordinator_agent.py`):** Dynamically analyzes user inquiries using LLM-assisted JSON task routing when `GEMINI_API_KEY` is present, or transparent deterministic pattern routing when offline. Directs arithmetic sub-tasks to the Tool agent and document questions to the RAG agent.
    - **RAG Retrieval Agent (`rag_agent.py`):** Queries the FAISS `IndexFlatIP` vector index, extracts top candidate chunks, and constructs grounded context with page numbers.
    - **Tool Execution Agent (`tool_agent.py`):** Safely computes mathematical and arithmetic formulas deterministically using Python AST parsing.
    - **Fact-Checking & Audit Agent (`factcheck_agent.py`):** Evaluates draft responses sentence-by-sentence using a **Lexical Grounding Estimate** heuristic. Clearly tracks supported and unsupported claim counts (note: lexical overlap is a fast token-matching heuristic, not a formal semantic NLI entailment model).
@@ -136,4 +136,4 @@ All 6 integration tests across chunking, vector indexing, individual agents, coo
 ## 7. Important Academic Observations
 
 - **Orchestration Over Monoliths:** By isolating document retrieval, arithmetic execution, and factual verification into distinct specialized agents, the system achieves deterministic accuracy on calculation while maintaining flexible natural language synthesis.
-- **Automated Verification:** The Fact-Checking Agent acts as an automated safety barrier, calculating a real-time Faithfulness % metric to guarantee that no unverified parametric hallucinations reach the end user.
+- **Automated Verification:** The Fact-Checking Agent acts as an automated safety barrier, calculating a real-time Lexical Grounding Estimate to flag unverified parametric claims before reaching the end user.

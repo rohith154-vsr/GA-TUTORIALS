@@ -3,7 +3,7 @@ Tutorial 10: Master Coordinator Agent (Orchestration Engine)
 ------------------------------------------------------------
 Orchestrates the multi-agent workflow:
 1. Intent Routing:
-   - When GEMINI_API_KEY is configured: Dispatches LLM-driven structured tool routing.
+   - When GEMINI_API_KEY is configured: Dispatches LLM-assisted JSON task routing.
    - When offline/no key: Falls back to deterministic regex pattern routing (clearly logged).
 2. RAG Retrieval Agent: Semantic search on FAISS vector database.
 3. Tool Execution Agent: Safe AST-based arithmetic calculation for math sub-tasks.
@@ -41,7 +41,7 @@ class CoordinatorAgent:
         math_expr = ""
         routing_mode = "deterministic_fallback_routing"
 
-        # Check if live Gemini API can perform structured routing
+        # Check if live Gemini API can perform LLM-assisted JSON task routing
         if self.api_key and self.api_key != "your_gemini_api_key_here":
             try:
                 import google.generativeai as genai
@@ -58,7 +58,7 @@ class CoordinatorAgent:
                     parsed = json.loads(raw_json.group(0))
                     needs_math = bool(parsed.get("needs_math", False))
                     math_expr = parsed.get("math_expression", "")
-                    routing_mode = "llm_structured_routing"
+                    routing_mode = "llm_assisted_json_routing"
             except Exception as router_err:
                 # Log routing exception and fallback gracefully
                 routing_mode = f"deterministic_fallback_after_router_error ({type(router_err).__name__})"

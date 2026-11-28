@@ -201,7 +201,7 @@ GA-TUTORIALS/
 ### [Tutorial 10: Integrated Generative AI Application (Capstone Project)](file:///Tutorial-10-Integrated-GenAI/)
 
 - Complete capstone Intelligent Knowledge Assistant uniting Document Upload $\to$ Sliding Overlap Chunking $\to$ SentenceTransformer Embeddings $\to$ FAISS IndexFlatIP $\to$ Coordinator Agent $\to$ RAG Agent $\to$ Tool Execution Agent $\to$ Fact-Checking Agent $\to$ Verified Output.
-- Enhanced routing recording LLM-driven structured tool selection vs deterministic pattern fallback, and tracking Gemini vs local grounded synthesis.
+- Enhanced routing recording LLM-assisted JSON task routing vs deterministic pattern fallback, and tracking Gemini vs local grounded synthesis.
 - Fact-Checking Agent implements a fast lexical word overlap grounding heuristic.
 - Dual client interfaces: Streamlit interactive frontend (`app.py`) and FastAPI REST API (`api/main.py`).
 - 9 automated integration tests passing synchronously.

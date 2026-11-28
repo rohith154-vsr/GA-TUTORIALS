@@ -4,8 +4,8 @@ Tutorial 08: LangChain Agent Tools Definition
 Implements three specialized tools for autonomous agent tool-calling with
 strict Pydantic input schemas matching OpenAI / Gemini function-calling standards:
 1. Calculator Tool: Safe AST-based mathematical expression evaluator.
-2. Academic Knowledge Search Tool: Technical repository for AI/CS concepts.
-3. Weather Intelligence Tool: Real-time meteorological lookup.
+2. Academic Search Tool: Sample Academic Knowledge Lookup (local demo KB for AI/CS concepts).
+3. Weather Tool: Sample Weather Data Tool (static demonstration data for supported cities).
 """
 
 import math
@@ -26,17 +26,17 @@ class CalculatorInput(BaseModel):
     )
 
 class AcademicSearchInput(BaseModel):
-    """Schema for academic literature search tool."""
+    """Schema for sample academic knowledge lookup tool."""
     query: str = Field(
         ...,
-        description="The AI or Computer Science concept to look up (e.g. 'transformer architecture', 'RAG', 'self-attention mechanism', or 'embeddings')."
+        description="The AI or Computer Science concept to look up in the local sample knowledge base (e.g. 'transformer architecture', 'RAG', 'self-attention mechanism', or 'embeddings')."
     )
 
 class WeatherInput(BaseModel):
-    """Schema for meteorological lookup tool."""
+    """Schema for sample weather data lookup tool."""
     city: str = Field(
         ...,
-        description="The name of the target city or municipality for weather lookup (e.g. 'Bangalore', 'London', 'San Francisco', or 'Tokyo')."
+        description="The name of the target city for demonstration sample weather lookup (e.g. 'Bangalore', 'London', 'San Francisco', or 'Tokyo')."
     )
 
 # -----------------------------------------------------------------------------
@@ -154,7 +154,7 @@ def get_weather(city: str) -> str:
     """
     Sample weather data tool for demonstration queries.
     Input should be a supported city name like 'Bangalore', 'London', or 'Tokyo'.
-    NOTE: This tool returns static SAMPLE DATA for educational demonstration, NOT real-time meteorological observations.
+    NOTE: This tool returns static SAMPLE DATA for educational demonstration, NOT live observations.
     """
     clean_city = city.lower().strip().replace("weather", "").replace("in", "").replace("for", "").strip()
     clean_city = clean_city.replace("?", "").replace(",", "").strip()
@@ -167,7 +167,7 @@ def get_weather(city: str) -> str:
             f"- Condition: {info['condition']}\n"
             f"- Humidity: {info['humidity']}\n"
             f"- Wind Speed: {info['wind']}\n"
-            f"(Notice: This is demonstration sample data, not live meteorological observations.)"
+            f"(Notice: This is demonstration sample data, not live observations.)"
         )
 
     supported_cities = ", ".join(sorted([c.title() for c in _SAMPLE_WEATHER_DB.keys() if c != "bengaluru"]))

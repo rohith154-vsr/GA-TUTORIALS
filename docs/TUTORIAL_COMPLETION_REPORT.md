@@ -83,7 +83,7 @@
 ### Tutorial 10: Integrated GenAI Application (Capstone)
 - Built the capstone Intelligent Knowledge Assistant uniting Document Upload -> PyMuPDF Text Extraction -> SentenceTransformer Dense Embeddings -> FAISS IndexFlatIP Similarity Search -> Coordinator Agent -> RAG Agent -> Tool Agent -> Fact-Checking Agent -> Citation Generator.
 - Upgraded `rag/indexer.py` to use `SentenceTransformer('all-MiniLM-L6-v2')` (384-d), `faiss.IndexFlatIP` with L2 vector normalization, strict dimension validation, and empty index handling.
-- Enhanced Coordinator routing to record whether intent was routed via structured LLM calls or deterministic regex fallback, and whether draft synthesis utilized Gemini or local grounded synthesis.
+- Enhanced Coordinator routing to record whether intent was routed via LLM-assisted JSON task routing or deterministic regex fallback, and whether draft synthesis utilized Gemini or local grounded synthesis.
 - Documented FactCheckAgent limitations as a fast lexical word overlap grounding heuristic.
 - Delivered dual interfaces: FastAPI REST API and interactive Streamlit web dashboard.
 - Verified end-to-end integration with automated pytest test suite (9 passed tests).
