@@ -56,10 +56,13 @@ This capstone project serves as the culmination of the entire **Generative and A
 1. **PDF Document Ingestion & Chunking:** PyMuPDF (`fitz`) document parsing with 120-character sliding-window overlap to eliminate boundary proposition loss.
 2. **Dense FAISS Vector Indexing:** Normalized semantic coordinate generation enabling sub-millisecond nearest neighbor retrieval.
 3. **Specialized Multi-Agent Dispatch:**
-   - **Coordinator Agent (`coordinator_agent.py`):** Decomposes complex user inquiries into document retrieval sub-tasks and arithmetic tool executions.
-   - **RAG Retrieval Agent (`rag_agent.py`):** Queries the FAISS vector index, extracts top candidate chunks, and constructs grounded context with page numbers.
-   - **Tool Execution Agent (`tool_agent.py`):** Safely computes mathematical and arithmetic formulas deterministically.
-   - **Fact-Checking & Audit Agent (`factcheck_agent.py`):** Evaluates draft responses sentence-by-sentence, checks grounding support against context, and outputs a quantitative **Faithfulness Score %**.
+   - **Coordinator Agent (`coordinator_agent.py`):** Dynamically analyzes user inquiries using structured LLM routing when `GEMINI_API_KEY` is present, or transparent deterministic pattern routing when offline. Directs arithmetic sub-tasks to the Tool agent and document questions to the RAG agent.
+   - **RAG Retrieval Agent (`rag_agent.py`):** Queries the FAISS `IndexFlatIP` vector index, extracts top candidate chunks, and constructs grounded context with page numbers.
+   - **Tool Execution Agent (`tool_agent.py`):** Safely computes mathematical and arithmetic formulas deterministically using Python AST parsing.
+   - **Fact-Checking & Audit Agent (`factcheck_agent.py`):** Evaluates draft responses sentence-by-sentence using a **Lexical Grounding Estimate** heuristic. Clearly tracks supported and unsupported claim counts (note: lexical overlap is a fast token-matching heuristic, not a formal semantic NLI entailment model).
+4. **Transparent Synthesis Tracking:**
+   - Clearly distinguishes between **Gemini Foundation Model Synthesis** and **Local Deterministic Extractive Synthesis**.
+   - If an API failure occurs, the coordinator explicitly records the error in the execution trace and falls back to local synthesis rather than silently suppressing errors.
 4. **Dual Client Interfaces:**
    - **Interactive Web App (`app.py`):** Built with Streamlit, displaying live agent execution traces, answer synthesis, and source chunk expanders.
    - **REST API Server (`api/main.py`):** Built with FastAPI, exposing `/api/documents/ingest`, `/api/query`, and `/api/health`.

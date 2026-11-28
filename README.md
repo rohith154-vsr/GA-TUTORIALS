@@ -180,28 +180,31 @@ GA-TUTORIALS/
 
 ### [Tutorial 07: RAG Evaluation and Hallucination Analysis](file:///Tutorial-07-RAG-Evaluation/)
 
-- Dedicated evaluation engine computing Precision@K, Recall@K, and Mean Reciprocal Rank (MRR = 1.0000).
-- Sentence-level claim decomposition for Faithfulness % and Hallucination Index % (0.0%).
-- Chunk-size sensitivity experiment proving 500 characters achieves the global empirical optimum (96.2% precision, 95.8% faithfulness).
+- Dedicated evaluation engine computing Precision@K, Recall@K, and standard In-Domain Mean Reciprocal Rank (MRR = 0.8000).
+- Separate Out-of-Domain (OOD) negative rejection evaluation achieving 100.0% rejection accuracy (0.0% false acceptance).
+- Sentence-level claim decomposition evaluating Semantic Grounding Estimate % and Unsupported Claim Estimate % against context sentences.
+- Live empirical chunk-size sensitivity experiment across 250, 500, and 1000 character topologies with live FAISS indexing.
 
 ### [Tutorial 08: Building an AI Agent Using LangChain](file:///Tutorial-08-LangChain-Agent/)
 
-- Modern LangChain tool-calling agent using `@tool` decorators and schema validation.
-- Three specialized tools: Safe Python AST Math Calculator, Academic Literature Search, and Weather Intelligence.
-- Transparent ReAct execution traces (Thought $\to$ Action $\to$ Observation $\to$ Final Response).
+- Modern LangChain tool-calling agent using `ChatGoogleGenerativeAI` with `bind_tools` and strict Pydantic argument schemas.
+- Three specialized tools: Safe Python AST Math Calculator, Sample Academic Knowledge Lookup (local demonstration repository), and Sample Weather Data Tool (clearly identified demonstration data).
+- Dual operational modes: Autonomous LLM tool calling when configured with Gemini API, and transparent deterministic fallback dispatch when offline.
 
 ### [Tutorial 09: Multi-Agent Workflow and API Integration (TripMind AI)](file:///Tutorial-09-Multi-Agent-API/)
 
 - Reused and ported from `rohith154-vsr/TripMind-AI`.
 - 6 specialized micro-agents: Destination Research, Weather Intelligence, Local Discovery, Budget Management, Itinerary Planning, and Central Coordinator.
 - Asynchronous task graph execution with state persistence in SQLite/AsyncPG and FastAPI REST endpoints.
-- Validated via 16 automated tests in Pytest.
+- Validated via 54 automated tests in Pytest.
 
 ### [Tutorial 10: Integrated Generative AI Application (Capstone Project)](file:///Tutorial-10-Integrated-GenAI/)
 
-- Complete capstone Intelligent Knowledge Assistant uniting Document Upload $\to$ Sliding Overlap Chunking $\to$ FAISS Indexing $\to$ Coordinator Agent $\to$ RAG Agent $\to$ Tool Execution Agent $\to$ Fact-Checking Agent $\to$ Verified Output.
+- Complete capstone Intelligent Knowledge Assistant uniting Document Upload $\to$ Sliding Overlap Chunking $\to$ SentenceTransformer Embeddings $\to$ FAISS IndexFlatIP $\to$ Coordinator Agent $\to$ RAG Agent $\to$ Tool Execution Agent $\to$ Fact-Checking Agent $\to$ Verified Output.
+- Enhanced routing recording LLM-driven structured tool selection vs deterministic pattern fallback, and tracking Gemini vs local grounded synthesis.
+- Fact-Checking Agent implements a fast lexical word overlap grounding heuristic.
 - Dual client interfaces: Streamlit interactive frontend (`app.py`) and FastAPI REST API (`api/main.py`).
-- 6 automated integration tests passing synchronously.
+- 9 automated integration tests passing synchronously.
 
 ---
 

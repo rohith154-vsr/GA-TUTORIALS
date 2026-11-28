@@ -102,7 +102,7 @@ def calculate(expression: str) -> str:
         return f"Calculation Error: Unable to evaluate '{expression}'. Reason: {str(e)}"
 
 # -----------------------------------------------------------------------------
-# Tool 2: Academic Knowledge Search
+# Tool 2: Sample Academic Knowledge Lookup
 # -----------------------------------------------------------------------------
 _ACADEMIC_KB = {
     "transformer": "The Transformer is a deep learning architecture introduced by Vaswani et al. (2017) relying entirely on self-attention mechanisms, dispensing with recurrence and convolutions to enable full sequence parallelization.",
@@ -116,24 +116,27 @@ _ACADEMIC_KB = {
 @tool("academic_search", args_schema=AcademicSearchInput)
 def academic_search(query: str) -> str:
     """
-    Useful for querying verified academic, computer science, and AI literature.
-    Input should be a technical concept or question like 'transformer architecture', 'RAG', or 'self-attention'.
+    Useful for looking up concepts in a local sample academic AI/CS knowledge base.
+    Input should be a technical AI/CS concept like 'transformer', 'RAG', or 'self-attention'.
+    NOTE: This queries a local demonstration repository, NOT live external academic databases.
     """
     q_clean = query.lower().strip()
-    # Search for keywords in knowledge base
     for key, text in _ACADEMIC_KB.items():
         if key in q_clean:
-            return f"[Academic Knowledge Match for '{key}']:\n{text}"
-    
-    # Generic literature synthesis
+            return (
+                f"[Sample Academic Knowledge Lookup for '{key}']:\n"
+                f"{text}\n"
+                f"(Source: Local Demonstration Knowledge Base)"
+            )
+
+    available_topics = ", ".join(_ACADEMIC_KB.keys())
     return (
-        f"[Academic Search Repository]: Found relevant literature on '{query}'. "
-        f"Core findings indicate modern LLMs rely heavily on transformer attention mechanisms "
-        f"and external retrieval-augmented generation (RAG) for verifiable accuracy."
+        f"[Sample Academic Knowledge Lookup]: The concept '{query}' is not present in the local demonstration knowledge base. "
+        f"Available demonstration topics are: {available_topics}."
     )
 
 # -----------------------------------------------------------------------------
-# Tool 3: Weather Intelligence
+# Tool 3: Sample Weather Data Tool
 # -----------------------------------------------------------------------------
 _SAMPLE_WEATHER_DB: Dict[str, dict] = {
     "bangalore": {"temp": "24°C", "condition": "Partly Cloudy", "humidity": "62%", "wind": "14 km/h"},
@@ -149,8 +152,9 @@ _SAMPLE_WEATHER_DB: Dict[str, dict] = {
 @tool("get_weather", args_schema=WeatherInput)
 def get_weather(city: str) -> str:
     """
-    Useful for retrieving real-time weather and meteorological intelligence for any major city.
-    Input should be just the city name like 'Bangalore', 'London', or 'Tokyo'.
+    Sample weather data tool for demonstration queries.
+    Input should be a supported city name like 'Bangalore', 'London', or 'Tokyo'.
+    NOTE: This tool returns static SAMPLE DATA for educational demonstration, NOT real-time meteorological observations.
     """
     clean_city = city.lower().strip().replace("weather", "").replace("in", "").replace("for", "").strip()
     clean_city = clean_city.replace("?", "").replace(",", "").strip()
@@ -158,13 +162,18 @@ def get_weather(city: str) -> str:
     if clean_city in _SAMPLE_WEATHER_DB:
         info = _SAMPLE_WEATHER_DB[clean_city]
         return (
-            f"Meteorological Report for {city.title()}: "
-            f"Temperature: {info['temp']}, Condition: {info['condition']}, "
-            f"Humidity: {info['humidity']}, Wind Speed: {info['wind']}."
+            f"[SAMPLE DATA - Demonstration Weather Lookup for {city.title()}]:\n"
+            f"- Temperature: {info['temp']} (Fixed Sample Value)\n"
+            f"- Condition: {info['condition']}\n"
+            f"- Humidity: {info['humidity']}\n"
+            f"- Wind Speed: {info['wind']}\n"
+            f"(Notice: This is demonstration sample data, not live meteorological observations.)"
         )
+
+    supported_cities = ", ".join(sorted([c.title() for c in _SAMPLE_WEATHER_DB.keys() if c != "bengaluru"]))
     return (
-        f"Meteorological Report for {city.title()}: "
-        f"Temperature: 25°C, Condition: Clear skies, Humidity: 60%, Wind: 10 km/h."
+        f"[SAMPLE DATA - Lookup Unavailable]: Weather sample data is not available for '{city}'. "
+        f"Supported demonstration cities are: {supported_cities}."
     )
 
 # Export all available tools

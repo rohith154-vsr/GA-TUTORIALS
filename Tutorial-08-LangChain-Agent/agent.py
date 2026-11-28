@@ -32,15 +32,16 @@ from tools import ALL_TOOLS, calculate, academic_search, get_weather
 
 load_dotenv()
 
-SYSTEM_PROMPT = """You are an intelligent, autonomous academic research assistant.
+SYSTEM_PROMPT = """You are an intelligent academic demonstration research assistant.
 You have access to the following specialized tools:
-1. calculate: Useful for evaluating exact mathematical and arithmetic expressions.
-2. academic_search: Useful for querying verified academic literature on AI, Transformers, Attention, and RAG.
-3. get_weather: Useful for retrieving weather conditions for cities.
+1. calculate: Useful for evaluating exact mathematical and arithmetic expressions safely using Python AST.
+2. academic_search: Useful for looking up concepts in a local sample academic AI/CS knowledge base (topics: Transformers, RAG, Attention, LangChain, Embeddings, FAISS).
+3. get_weather: Useful for retrieving demonstration sample weather data for supported cities.
 
 Instructions:
-- When a user asks a question requiring calculations, academic knowledge, or weather, invoke the appropriate tool with structured arguments.
+- When a user asks a question requiring calculations, sample academic concepts, or sample weather, invoke the appropriate tool with structured arguments.
 - When you receive the tool's observation output, synthesize a concise, accurate, and helpful final response explaining the result.
+- Clearly identify sample demonstration data where applicable.
 - If a query does not require any tool, answer directly using your conversational reasoning.
 """
 

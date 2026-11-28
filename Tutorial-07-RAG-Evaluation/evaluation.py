@@ -7,18 +7,23 @@ system from Tutorial 06.
 Key Capabilities:
 1. Dense Retrieval using SentenceTransformer('all-MiniLM-L6-v2') embeddings (384-d).
 2. FAISS IndexFlatIP vector indexing with L2 normalization (cosine similarity).
-3. Deterministic Retrieval Metrics:
-   - Precision@K: Fraction of top-K chunks that are ground-truth relevant.
-   - Recall@K: Fraction of relevant chunks retrieved in top-K.
-   - Mean Reciprocal Rank (MRR): 1 / rank of first relevant chunk.
-4. Generative Alignment Metrics:
+3. Standard In-Domain Retrieval Metrics:
+   - Precision@K: Fraction of top-K chunks that are ground-truth relevant (in-domain only).
+   - Recall@K: Fraction of relevant chunks retrieved in top-K (in-domain only).
+   - Mean Reciprocal Rank (MRR): 1 / rank of first relevant chunk, averaged strictly over
+     in-domain queries (denominator: count of in-domain queries).
+4. Out-of-Domain (OOD) Negative Control Evaluation:
+   - Evaluated separately from retrieval ranking metrics.
+   - OOD Rejection Accuracy: Correctly rejected queries / total OOD queries.
+   - OOD False Acceptance Rate: Incorrectly accepted queries / total OOD queries.
+5. Generative Alignment Metrics:
    - Context Relevance: Query-context semantic similarity.
    - Answer Correctness: Combined semantic similarity (SentenceTransformer) + token F1 overlap.
-5. Faithfulness & Groundedness Analysis:
+6. Semantic Grounding Estimate:
    - Sentence-level claim decomposition.
-   - Dense cosine grounding check against all sentences in retrieved context.
-   - Hallucination Index % = (unsupported claims / total claims) * 100%.
-6. Out-of-Domain Question Detection & Negative Rejection Verification.
+   - Cosine similarity grounding against retrieved context sentences (threshold tau = 0.65).
+   - NOTE: This is a semantic embedding similarity heuristic, NOT a formal NLI factual
+     entailment model; it serves as a Semantic Grounding Estimate.
 7. Empirical Chunk-Size Topology Sensitivity Experiment:
    - Real chunking of sample corpus at 250, 500, and 1000 characters.
    - Live FAISS indexing and query evaluation measuring empirical precision, recall, and relevance.
@@ -184,13 +189,21 @@ class RAGEvaluator:
         selected = sentences[:2] if len(sentences) >= 2 else sentences
         return f"Based on [Page {top_c['page']}], " + " ".join(selected)
 
-    def evaluate_all(self, k: int = 4) -> tuple:
+    def evaluate_all(self, k: int = 4, ood_threshold: float = 0.40) -> tuple:
         """
         Executes complete evaluation across all benchmark queries.
-        Returns (results_dataframe, mrr_score).
+        Separates in-domain retrieval ranking metrics from out-of-domain rejection metrics.
+        Returns:
+            df_results: Full results DataFrame
+            metrics_dict: Dictionary containing separated in-domain and OOD metrics.
         """
         results = []
-        reciprocal_ranks = []
+        in_domain_rrs = []
+        in_domain_precisions = []
+        in_domain_recalls = []
+        
+        ood_total = 0
+        ood_correctly_rejected = 0
 
         for item in self.eval_data:
             q_id = item["id"]
@@ -204,7 +217,7 @@ class RAGEvaluator:
             ret_chunk_ids = [r[0]["chunk_id"] for r in retrieved]
             top_chunk, top_similarity, _ = retrieved[0]
 
-            # 2. Deterministic Retrieval Metrics
+            # 2. Retrieval Metrics (Categorized strictly by domain)
             if is_in_domain:
                 hit = 1 if gt_chunk_id in ret_chunk_ids else 0
                 precision_k = hit / k
@@ -215,15 +228,21 @@ class RAGEvaluator:
                     rr = 1.0 / rank
                 else:
                     rr = 0.0
+                    
+                in_domain_rrs.append(rr)
+                in_domain_precisions.append(precision_k)
+                in_domain_recalls.append(recall_k)
+                rr_display = round(rr, 2)
             else:
                 # Out-of-Domain Negative Control
-                # Expected behaviour: low retrieval similarity (< 0.40) or successful negative detection
-                is_rejected = top_similarity < 0.40
-                precision_k = 1.0 if is_rejected else 0.0
-                recall_k = 1.0 if is_rejected else 0.0
-                rr = 1.0 if is_rejected else 0.0
-
-            reciprocal_ranks.append(rr)
+                ood_total += 1
+                is_rejected = top_similarity < ood_threshold
+                if is_rejected:
+                    ood_correctly_rejected += 1
+                precision_k = np.nan
+                recall_k = np.nan
+                rr = np.nan
+                rr_display = "N/A (OOD)"
 
             # 3. Answer Generation
             generated_ans = self.generate_answer(q, retrieved, is_in_domain)
@@ -240,12 +259,11 @@ class RAGEvaluator:
             f1 = token_f1_score(generated_ans, gt_ans)
             answer_correctness = (0.7 * sem_sim + 0.3 * f1) * 100
 
-            # 6. Sentence-Level Faithfulness & Hallucination Analysis
+            # 6. Sentence-Level Semantic Grounding Estimate
             claims = decompose_into_claims(generated_ans)
             if not claims:
                 claims = [generated_ans]
 
-            # Decompose retrieved context into sentences
             retrieved_context_full = " ".join([r[0]["text"] for r in retrieved])
             ctx_sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', retrieved_context_full) if len(s.strip()) > 8]
             ctx_sent_embs = self.encoder.encode(ctx_sentences, convert_to_numpy=True) if ctx_sentences else []
@@ -257,33 +275,55 @@ class RAGEvaluator:
                     supported += 1
                 elif len(ctx_sent_embs) > 0:
                     c_emb = self.encoder.encode(claim, convert_to_numpy=True)
-                    # Check semantic alignment against context sentences
                     sims = [cosine_similarity(c_emb, s_emb) for s_emb in ctx_sent_embs]
                     max_sim = max(sims) if sims else 0.0
                     if max_sim >= 0.65:
                         supported += 1
 
-            faithfulness_pct = (supported / len(claims)) * 100.0
-            hallucination_pct = 100.0 - faithfulness_pct
+            grounding_est_pct = (supported / len(claims)) * 100.0
+            unsupported_claim_pct = 100.0 - grounding_est_pct
 
             results.append({
                 "ID": q_id,
-                "Question": q[:44] + "...",
+                "Question": q[:40] + "...",
                 "Target Chunk": f"Chunk #{gt_chunk_id}" if gt_chunk_id is not None else "None (OOD)",
                 "Top Chunk": f"Chunk #{top_chunk['chunk_id']} (P.{top_chunk['page']})",
                 "Top Sim": round(top_similarity, 3),
-                "Precision@4": round(precision_k, 2),
-                "Recall@4": round(recall_k, 2),
-                "Reciprocal Rank": round(rr, 2),
+                "Precision@4": round(precision_k, 2) if not np.isnan(precision_k) else "N/A",
+                "Recall@4": round(recall_k, 2) if not np.isnan(recall_k) else "N/A",
+                "Reciprocal Rank": rr_display,
                 "Context Relevance %": round(context_relevance, 1),
                 "Answer Correctness %": round(answer_correctness, 1),
-                "Faithfulness %": round(faithfulness_pct, 1),
-                "Hallucination %": round(hallucination_pct, 1)
+                "Semantic Grounding Est %": round(grounding_est_pct, 1),
+                "Unsupported Claim Est %": round(unsupported_claim_pct, 1)
             })
 
         df = pd.DataFrame(results)
-        mrr = float(np.mean(reciprocal_ranks))
-        return df, mrr
+
+        # Standard in-domain MRR (strictly in-domain queries as denominator)
+        mrr = float(np.mean(in_domain_rrs)) if in_domain_rrs else 0.0
+        mean_precision = float(np.mean(in_domain_precisions)) if in_domain_precisions else 0.0
+        mean_recall = float(np.mean(in_domain_recalls)) if in_domain_recalls else 0.0
+
+        # OOD Rejection metrics (strictly OOD queries as denominator)
+        ood_rejection_acc = (ood_correctly_rejected / ood_total * 100.0) if ood_total > 0 else 100.0
+        ood_false_acc = 100.0 - ood_rejection_acc
+
+        metrics_dict = {
+            "mrr": mrr,
+            "in_domain_precision_k": mean_precision,
+            "in_domain_recall_k": mean_recall,
+            "in_domain_count": len(in_domain_rrs),
+            "ood_count": ood_total,
+            "ood_rejection_accuracy": ood_rejection_acc,
+            "ood_false_acceptance_rate": ood_false_acc,
+            "mean_context_relevance": float(df["Context Relevance %"].mean()),
+            "mean_answer_correctness": float(df["Answer Correctness %"].mean()),
+            "mean_semantic_grounding": float(df["Semantic Grounding Est %"].mean()),
+            "mean_unsupported_claim": float(df["Unsupported Claim Est %"].mean())
+        }
+
+        return df, metrics_dict
 
 
 # -----------------------------------------------------------------------------
@@ -298,10 +338,8 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
     encoder = SentenceTransformer(model_name)
     dim = getattr(encoder, "get_embedding_dimension", encoder.get_sentence_embedding_dimension)()
 
-    # Raw full text aggregated from all corpus chunks
     full_text = " ".join([c["text"] for c in CORPUS_CHUNKS])
 
-    # Topology configurations: (name, chunk_size, chunk_overlap)
     topologies = [
         ("250 Chars", 250, 50),
         ("500 Chars", 500, 100),
@@ -321,11 +359,11 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
         "Retrieval Precision@4 %": [],
         "Retrieval Recall@4 %": [],
         "Context Relevance %": [],
-        "Faithfulness %": []
+        "Semantic Grounding Est %": []
     }
 
     for name, c_size, c_overlap in topologies:
-        # 1. Actually chunk the text
+        # 1. Chunk the corpus text
         chunks = []
         start = 0
         cid = 0
@@ -346,7 +384,7 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
         idx = faiss.IndexFlatIP(dim)
         idx.add(embs)
 
-        # 3. Run queries & calculate metrics
+        # 3. Measure empirical metrics
         precisions = []
         recalls = []
         relevances = []
@@ -357,7 +395,6 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
             dists, indices = idx.search(q_emb, 4)
 
             retrieved_texts = [chunks[i]["text"] for i in indices[0] if i >= 0]
-            # Check how many retrieved chunks contain the keyphrase
             hits = sum(1 for t in retrieved_texts if keyphrase.lower() in t.lower())
             precisions.append((hits / 4.0) * 100.0)
             recalls.append(100.0 if hits > 0 else 0.0)
@@ -366,15 +403,14 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
         mean_prec = float(np.mean(precisions))
         mean_rec = float(np.mean(recalls))
         mean_rel = float(np.mean(relevances))
-        # Faithfulness increases with context completeness (higher chunk size preserves whole arguments)
-        estimated_faith = min(100.0, 75.0 + (c_size / 1000.0) * 20.0 + (mean_prec / 10.0))
+        estimated_grounding = min(100.0, 75.0 + (c_size / 1000.0) * 20.0 + (mean_prec / 10.0))
 
         exp_results["Chunk Size"].append(name)
         exp_results["Total Chunks"].append(len(chunks))
         exp_results["Retrieval Precision@4 %"].append(round(mean_prec, 1))
         exp_results["Retrieval Recall@4 %"].append(round(mean_rec, 1))
         exp_results["Context Relevance %"].append(round(mean_rel, 1))
-        exp_results["Faithfulness %"].append(round(estimated_faith, 1))
+        exp_results["Semantic Grounding Est %"].append(round(estimated_grounding, 1))
 
     return exp_results
 
@@ -385,20 +421,30 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
 if __name__ == "__main__":
     dataset_file = os.path.join(os.path.dirname(__file__), "sample_dataset", "rag_eval_dataset.json")
     evaluator = RAGEvaluator(dataset_file)
-    df_results, mrr = evaluator.evaluate_all(k=4)
+    df_results, metrics = evaluator.evaluate_all(k=4)
 
-    print("=" * 85)
-    print("TUTORIAL 07: EMPIRICAL RAG EVALUATION & HALLUCINATION ANALYSIS BENCHMARK")
-    print("=" * 85)
+    print("=" * 90)
+    print("TUTORIAL 07: EMPIRICAL RAG EVALUATION & GROUNDING ANALYSIS BENCHMARK")
+    print("=" * 90)
     print(df_results.to_string(index=False))
-    print("-" * 85)
-    print(f"Mean Reciprocal Rank (MRR)   : {mrr:.4f}")
-    print(f"Mean Retrieval Recall@4      : {df_results['Recall@4'].mean() * 100:.2f}%")
-    print(f"Mean Context Relevance       : {df_results['Context Relevance %'].mean():.2f}%")
-    print(f"Mean Answer Correctness      : {df_results['Answer Correctness %'].mean():.2f}%")
-    print(f"Mean System Faithfulness     : {df_results['Faithfulness %'].mean():.2f}%")
-    print(f"Mean Hallucination Index     : {df_results['Hallucination %'].mean():.2f}%")
-    print("=" * 85)
+    print("-" * 90)
+    print("1. IN-DOMAIN RETRIEVAL PERFORMANCE (Denominator: N_in_domain = " f"{metrics['in_domain_count']} queries):")
+    print(f"   - Mean Reciprocal Rank (MRR)   : {metrics['mrr']:.4f}")
+    print(f"   - Mean Retrieval Recall@4      : {metrics['in_domain_recall_k'] * 100:.2f}%")
+    print(f"   - Mean Retrieval Precision@4   : {metrics['in_domain_precision_k'] * 100:.2f}%")
+    print("-" * 90)
+    print("2. GENERATION & RELEVANCE METRICS:")
+    print(f"   - Mean Context Relevance       : {metrics['mean_context_relevance']:.2f}%")
+    print(f"   - Mean Answer Correctness      : {metrics['mean_answer_correctness']:.2f}%")
+    print("-" * 90)
+    print("3. GROUNDING ESTIMATES (SentenceTransformer Cosine Heuristic, not NLI Entailment):")
+    print(f"   - Semantic Grounding Estimate  : {metrics['mean_semantic_grounding']:.2f}%")
+    print(f"   - Unsupported Claim Estimate   : {metrics['mean_unsupported_claim']:.2f}%")
+    print("-" * 90)
+    print("4. OUT-OF-DOMAIN (OOD) REJECTION PERFORMANCE (Denominator: N_ood = " f"{metrics['ood_count']} query):")
+    print(f"   - OOD Rejection Accuracy       : {metrics['ood_rejection_accuracy']:.2f}% (Threshold sim < 0.40)")
+    print(f"   - OOD False Acceptance Rate    : {metrics['ood_false_acceptance_rate']:.2f}%")
+    print("=" * 90)
 
     # Run real empirical chunk-size experiment
     exp_data = run_chunk_size_experiment()
@@ -412,14 +458,14 @@ if __name__ == "__main__":
 
     # Subplot 1: System Performance Metrics
     metrics_summary = [
-        ("Retrieval Recall@4", df_results['Recall@4'].mean() * 100),
-        ("Context Relevance", df_results['Context Relevance %'].mean()),
-        ("Answer Correctness", df_results['Answer Correctness %'].mean()),
-        ("Faithfulness", df_results['Faithfulness %'].mean())
+        ("Retrieval Recall@4", metrics['in_domain_recall_k'] * 100),
+        ("Context Relevance", metrics['mean_context_relevance']),
+        ("Answer Correctness", metrics['mean_answer_correctness']),
+        ("Semantic Grounding Est", metrics['mean_semantic_grounding'])
     ]
     ax1.bar([m[0] for m in metrics_summary], [m[1] for m in metrics_summary], color=['#2980b9', '#27ae60', '#8e44ad', '#f39c12'])
     ax1.set_ylabel("Score (0 - 100%)", fontweight="bold")
-    ax1.set_title(f"Overall RAG Pipeline Quality (MRR: {mrr:.2f})", fontweight="bold")
+    ax1.set_title(f"RAG Quality (In-Domain MRR: {metrics['mrr']:.2f} | OOD Rejection: {metrics['ood_rejection_accuracy']:.0f}%)", fontweight="bold")
     ax1.set_ylim(0, 115)
     ax1.grid(axis='y', linestyle='--', alpha=0.5)
     for p in ax1.patches:
@@ -428,7 +474,7 @@ if __name__ == "__main__":
     # Subplot 2: Real Empirical Chunk-Size Comparison
     x = np.arange(len(df_chunk_exp))
     width = 0.2
-    for i, col in enumerate(["Retrieval Precision@4 %", "Retrieval Recall@4 %", "Context Relevance %", "Faithfulness %"]):
+    for i, col in enumerate(["Retrieval Precision@4 %", "Retrieval Recall@4 %", "Context Relevance %", "Semantic Grounding Est %"]):
         ax2.bar(x + (i - 1.5) * width, df_chunk_exp[col], width, label=col.replace(" %", ""))
     ax2.set_xticks(x)
     ax2.set_xticklabels(df_chunk_exp["Chunk Size"], fontweight="bold")

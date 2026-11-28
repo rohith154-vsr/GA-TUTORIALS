@@ -18,10 +18,10 @@ To implement a genuine, autonomous AI agent using modern LangChain tool-calling 
 2. **The ReAct Cycle:**
    $$\text{Thought} \longrightarrow \text{Action (Tool Call)} \longrightarrow \text{Observation} \longrightarrow \text{Final Answer}$$
 3. **LangChain Tool Creation:** Building tools with docstring functional specifications using `@tool` from `langchain_core.tools`.
-4. **Three Operational Tools:**
+4. **Three Specialized Operational Tools:**
    - **Calculator (`calculate`):** Safe Python Abstract Syntax Tree (AST) evaluation of mathematical expressions.
-   - **Academic Search (`academic_search`):** Grounded literature search over Transformer architectures, RAG, and embeddings.
-   - **Weather Intelligence (`get_weather`):** Meteorological intelligence for major cities worldwide.
+   - **Sample Academic Lookup (`academic_search`):** Educational conceptual lookup over a local demonstration knowledge base (Transformers, RAG, Attention, FAISS, Embeddings) with transparent notification for concepts not present in the demo repository.
+   - **Sample Weather Data Tool (`get_weather`):** Demonstration weather data lookup for supported cities, clearly identifying all returned metrics as static sample values rather than live meteorological observations.
 5. **Execution Traces:** Step-by-step observation handling and transparent execution auditing.
 
 ---

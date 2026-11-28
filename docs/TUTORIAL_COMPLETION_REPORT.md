@@ -59,16 +59,20 @@
 ### Tutorial 07: RAG Evaluation & Hallucination Analysis
 - Upgraded to a production-grade empirical evaluation pipeline using `SentenceTransformer('all-MiniLM-L6-v2')` 384-dimensional dense embeddings.
 - Indexed corpus chunks with `faiss.IndexFlatIP` with L2 vector normalization mapping inner products to cosine similarities.
-- Computed deterministic retrieval metrics: Mean Reciprocal Rank (MRR = 0.8333), Recall@4 = 100.0%, Precision@4 = 25.0% for in-domain queries.
-- Negative control out-of-domain query (*"How is a modern automobile assembled on an industrial manufacturing line?"*) generated a maximum retrieval similarity of only 0.218, correctly triggering negative rejection (*"I could not find the answer in the uploaded document."*) and eliminating parametric hallucinations.
+- Computed standard in-domain retrieval metrics: Mean Reciprocal Rank (**MRR = 0.8000**), Recall@4 = 100.0%, Precision@4 = 25.0% strictly using in-domain queries ($N=5$) in the denominator.
+- Separately evaluated Out-of-Domain (OOD) negative control (*"How is a modern automobile assembled on an industrial manufacturing line?"*), generating a maximum retrieval similarity of $0.218$, correctly triggering negative rejection (*"I could not find the answer in the uploaded document."*) with 100.0% OOD Rejection Accuracy (0.0% False Acceptance).
+- Documented that claim-grounding uses a **Semantic Grounding Estimate** heuristic based on embedding cosine similarity ($\tau = 0.65$), explicitly noting that it is not a formal NLI factual entailment model.
 - Executed real empirical chunk-size topology experiment: actually chunked the sample text into 250, 500, and 1000 characters, built live FAISS indexes, and evaluated precision, recall, and context density.
 - Exported empirical dual-subplot evaluation charts to `resources/rag_evaluation_metrics.png`.
 
 ### Tutorial 08: LangChain AI Agent
 - Implemented modern LangChain tool-calling architecture utilizing `@tool` decorators with strict Pydantic argument schemas (`CalculatorInput`, `AcademicSearchInput`, `WeatherInput`).
+- Integrated 3 operational tools:
+  - `calculate`: Safe Python AST mathematical evaluation.
+  - `academic_search`: **Sample Academic Knowledge Lookup** querying a local demonstration knowledge base (Transformers, RAG, Attention, FAISS, Embeddings) with transparent reporting for unknown topics.
+  - `get_weather`: **Sample Weather Data Tool** returning static demonstration metrics clearly labeled as SAMPLE DATA, with informative unavailable messages for unsupported cities.
 - Live mode powered by `ChatGoogleGenerativeAI(model="gemini-1.5-flash")` with `.bind_tools()`: the foundation model autonomously selects tools based on Pydantic schemas, receives tool observations via `ToolMessage`, and synthesizes final responses.
 - Explicitly identified deterministic heuristic fallback mode when `GEMINI_API_KEY` is not present, transparently logging pattern-matching execution traces rather than mislabeling them as autonomous LLM reasoning.
-- Verified across mathematical calculation, AI literature search, and real-time weather inquiries.
 
 ### Tutorial 09: Multi-Agent Travel Intelligence API
 - Fully ported and integrated the multi-agent backend from `TripMind-AI`.
@@ -78,9 +82,11 @@
 
 ### Tutorial 10: Integrated GenAI Application (Capstone)
 - Built the capstone Intelligent Knowledge Assistant uniting Document Upload -> PyMuPDF Text Extraction -> SentenceTransformer Dense Embeddings -> FAISS IndexFlatIP Similarity Search -> Coordinator Agent -> RAG Agent -> Tool Agent -> Fact-Checking Agent -> Citation Generator.
-- Upgraded `rag/indexer.py` to use `SentenceTransformer('all-MiniLM-L6-v2')` (384-d) and `faiss.IndexFlatIP` with L2 vector normalization.
+- Upgraded `rag/indexer.py` to use `SentenceTransformer('all-MiniLM-L6-v2')` (384-d), `faiss.IndexFlatIP` with L2 vector normalization, strict dimension validation, and empty index handling.
+- Enhanced Coordinator routing to record whether intent was routed via structured LLM calls or deterministic regex fallback, and whether draft synthesis utilized Gemini or local grounded synthesis.
+- Documented FactCheckAgent limitations as a fast lexical word overlap grounding heuristic.
 - Delivered dual interfaces: FastAPI REST API and interactive Streamlit web dashboard.
-- Verified end-to-end integration with automated pytest test suite (6 passed tests).
+- Verified end-to-end integration with automated pytest test suite (9 passed tests).
 
 ---
 
@@ -91,5 +97,5 @@
 - **Tutorial 07 Evaluation Engine:** Successfully executed `evaluation.py` and regenerated empirical charts; 0 errors.
 - **Tutorial 08 Agent Execution:** Successfully executed `agent.py` and `tutorial_08.ipynb`; 0 errors.
 - **Tutorial 09 Multi-Agent Pytest Suite:** 54 passed in 35.9s.
-- **Tutorial 10 Capstone Pytest Suite:** 6 passed in 20.5s.
-- **Combined Test Total:** **60 / 60 tests passed (100% pass rate).**
+- **Tutorial 10 Capstone Pytest Suite:** 9 passed in 27.2s.
+- **Combined Test Total:** **63 / 63 tests passed (100% pass rate).**
