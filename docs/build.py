@@ -159,7 +159,7 @@ def stamp_headers_and_footers(input_pdf, output_pdf):
     print(f"Stamping headers & footers across {total_pages} pages...")
 
     header_text = "Generative & Agentic AI (GA & AA) — Laboratory Practical Record"
-    footer_left = "Student: V S Rohith | USN: 4NI23AI001 | B.Tech CSE (AI & ML) | National Institute of Engineering, Mysuru"
+    footer_left = "V S ROHITH | USN: 4NI23CI117 | 7TH SEM, AIML 'B' SEC | BE CSE AIML BRANCH | NIE MYSURU"
     
     for page_idx in range(1, total_pages): # Skip page 0 (Cover)
         page = doc[page_idx]

@@ -157,16 +157,17 @@ def get_conclusion_html():
     <div class="meta-callout" style="margin-top: 25px; border-left: 4px solid #1e3a8a; background: #f8fafc;">
         <h4 class="sub-h4" style="margin-top: 0; color: #1e3a8a;">STUDENT DECLARATION &amp; LABORATORY ATTESTATION</h4>
         <p style="font-size: 9pt; margin-bottom: 15px;">
-            I hereby declare that this practical laboratory record contains authentic, verified implementations developed and tested by me as part of the curriculum for the Seventh Semester Bachelor of Technology in Computer Science &amp; Engineering (Artificial Intelligence &amp; Machine Learning) at The National Institute of Engineering, Mysuru. All source codes and test outputs correspond directly to GitHub commit <code>91ab7c4</code> in the repository <code>rohith154-vsr/GA-TUTORIALS</code>.
+            I hereby declare that this practical laboratory record contains authentic, verified implementations developed and tested by me as part of the curriculum for the Seventh Semester Bachelor of Engineering (BE) in Computer Science &amp; Engineering (AIML), Section B, at The National Institute of Engineering, Mysuru. All source codes and test outputs correspond directly to GitHub commit <code>91ab7c4</code> in the repository <code>rohith154-vsr/GA-TUTORIALS</code>.
         </p>
 
         <table style="width: 100%; border: none; margin-top: 20px;">
             <tr style="background: none;">
                 <td style="width: 50%; border: none; padding: 0;">
-                    <strong>Student Name:</strong> V S Rohith<br/>
-                    <strong>USN:</strong> 4NI23AI001<br/>
-                    <strong>Date:</strong> November 28, 2026<br/>
-                    <strong>Signature:</strong> <em>V S Rohith</em>
+                    <strong>Student Name:</strong> V S ROHITH<br/>
+                    <strong>USN:</strong> 4NI23CI117<br/>
+                    <strong>Branch &amp; Sec:</strong> BE CSE AIML, 7th Sem (Sec B)<br/>
+                    <strong>Date:</strong> November 30, 2026<br/>
+                    <strong>Signature:</strong> <em>V S ROHITH</em>
                 </td>
                 <td style="width: 50%; border: none; padding: 0; text-align: right;">
                     <strong>Faculty Evaluator:</strong> _______________________<br/>

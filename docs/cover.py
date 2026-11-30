@@ -24,10 +24,10 @@ def get_cover_html():
         <div class="cover-meta" style="margin-top: 15px;">
             <div class="meta-col">
                 <div class="meta-label">STUDENT DETAILS:</div>
-                <div class="meta-val"><strong>Name:</strong> V S Rohith</div>
-                <div class="meta-val"><strong>USN:</strong> 4NI23AI001</div>
-                <div class="meta-val"><strong>Degree:</strong> B.Tech (AI &amp; ML)</div>
-                <div class="meta-val"><strong>Semester:</strong> VII Semester (Final Year)</div>
+                <div class="meta-val"><strong>Name:</strong> V S ROHITH</div>
+                <div class="meta-val"><strong>USN:</strong> 4NI23CI117</div>
+                <div class="meta-val"><strong>Branch:</strong> BE CSE AIML BRANCH</div>
+                <div class="meta-val"><strong>Semester:</strong> 7TH SEM (AIML B SECTION)</div>
             </div>
             <div class="meta-col" style="border-left: 1px solid #cbd5e1; padding-left: 20px;">
                 <div class="meta-label">ACADEMIC &amp; SUBMISSION METADATA:</div>
@@ -39,7 +39,7 @@ def get_cover_html():
         </div>
 
         <div class="cover-footer">
-            Submitted in partial fulfillment of the requirements for the award of the Degree of Bachelor of Technology in Computer Science &amp; Engineering (AI &amp; ML). All source codes and test suites are verified against GitHub commit <code>91ab7c4</code>.
+            Submitted in partial fulfillment of the requirements for the award of the Degree of Bachelor of Engineering (BE) in Computer Science &amp; Engineering (AIML). All source codes and test suites are verified against GitHub commit <code>91ab7c4</code>.
         </div>
     </div>
     """
