@@ -58,3 +58,26 @@ async def test_generate_and_status_flow(sample_preferences):
         assert trip_res.json()["destination"] == sample_preferences["destination"]
 
 
+@pytest.mark.asyncio
+async def test_sample_trip_request_json_and_delete():
+    import json
+    import os
+    sample_path = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "resources", "sample_trip_request.json")
+    )
+    with open(sample_path, "r", encoding="utf-8") as f:
+        payload = json.load(f)
+
+    await init_db()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        gen_res = await client.post("/api/trips/generate", json=payload)
+        assert gen_res.status_code == 200
+        trip_id = gen_res.json()["trip_id"]
+
+        del_res = await client.delete(f"/api/trips/{trip_id}")
+        assert del_res.status_code == 200
+        assert del_res.json()["trip_id"] == trip_id
+
+        missing_res = await client.get(f"/api/trips/{trip_id}")
+        assert missing_res.status_code == 404

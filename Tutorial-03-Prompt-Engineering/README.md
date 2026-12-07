@@ -1,39 +1,31 @@
-# Tutorial 03: Prompt Engineering and Prompt Evaluation
+# Tutorial 03: Prompt Engineering and Quantitative Evaluation
 
 **Academic Course:** Generative and Agentic AI (GA & AA)  
 **Specialization:** Artificial Intelligence & Machine Learning (AI & ML)  
-**Module:** Instruction Alignment, Prompt Topologies & Quantitative Evaluation
+**Module:** Instruction Alignment, Prompt Chaining & Empirical Benchmarking
 
 ---
 
 ## 1. Objective
 
-To master modern prompt engineering techniques, understand how instruction tuning guides foundation models, implement structured output schema enforcement, design multi-step prompt chains, and construct a standardized quantitative evaluation framework across core NLP tasks.
+To implement reusable parameterized prompt templates (Zero-Shot, Few-Shot, Role-Based Persona, Structured JSON, and Chain-of-Thought), build a genuine 3-stage prompt chain (`Extract -> Critique -> Synthesize`), and execute a real quantitative benchmark measuring **Accuracy**, **Format / JSON Validity**, **Consistency**, and **Execution Latency** across a 9-item dataset.
 
 ---
 
-## 2. Core Concepts Covered
+## 2. Dual-Execution Architecture
 
-1. **Taxonomy of Prompt Topologies:**
-   - **Zero-Shot Prompting:** Querying baseline parametric knowledge without task demonstrations.
-   - **Few-Shot In-Context Learning (ICL):** Demonstrating input-output formatting and expected reasoning style.
-   - **Role-Based Persona:** Assigning specialized system personas to calibrate tone and domain depth.
-   - **Instruction & Contextual Prompting:** Explicit boundaries and negative constraints.
-   - **Structured JSON Schema:** Enforcing deterministic machine-readable schemas.
-   - **Chain-of-Thought (CoT):** Eliciting step-by-step intermediate reasoning before the final answer.
-2. **Reusable Parameterized Templates:** Custom class managing variable interpolation and validation.
-3. **Multi-Stage Prompt Chaining:** Decomposing complex tasks into Extraction $\to$ Evaluation $\to$ Synthesis.
-4. **Empirical Benchmarking Matrix:** Quantitative evaluation across 4 metrics (Accuracy %, Formatting Adherence %, Token Efficiency %, Composite Score) across Summarization, QA, Sentiment Classification, and Extraction.
+1. **Live Cloud API Mode (`google-genai`):** When `GEMINI_API_KEY` is configured in `.env`, prompts execute against Google Gemini.
+2. **Offline Local Mode:** Executes prompts through a real lightweight Hugging Face model (`distilgpt2`) alongside a clearly labeled deterministic baseline (`[BASELINE] Rule-Based`). All metrics and charts are computed dynamically from actual executed outputs—never hardcoded.
 
 ---
 
 ## 3. Technology Stack
 
-- **Python 3.10+ / 3.11**
-- **Pandas:** Structured evaluation table aggregation
-- **Matplotlib & Seaborn:** Comparative metric performance visualization
-- **Google Generative AI SDK / Local Fallback:** Dual-mode evaluation execution
-- **Jupyter Notebook:** Interactive environment
+- **Python 3.11** (compatible with 3.10–3.12)
+- **PyTorch & `transformers`:** Local `distilgpt2` prompt execution
+- **`google-genai` & `python-dotenv`:** Live Gemini API integration
+- **Pandas & Matplotlib:** Real metric aggregation and dual-subplot visualization
+- **Jupyter Notebook:** [tutorial_03.ipynb](tutorial_03.ipynb)
 
 ---
 
@@ -49,27 +41,18 @@ cp .env.example .env
 
 ## 5. How to Run
 
-Launch the notebook via Jupyter:
-
 ```bash
 jupyter notebook tutorial_03.ipynb
 ```
 
-Execute cells sequentially with `Shift + Enter`. The notebook operates in **Dual-Execution Mode**: if a valid `GEMINI_API_KEY` is present in `.env`, live API calls are executed; otherwise, the local deterministic benchmark engine evaluates prompts immediately without failing.
+Execute cells sequentially (`Shift + Enter`).
 
 ---
 
-## 6. Expected Output
+## 6. Observed Offline Benchmark Results (`distilgpt2` + `[BASELINE]`, $N=9$)
 
-- **Formatted Template Previews:** Formatted Few-Shot and Structured JSON prompts.
-- **Prompt Chain Traces:** Step-by-step console outputs for Stages 1, 2, and 3.
-- **Empirical Evaluation Table:** Structured Pandas DataFrame comparing Zero-Shot, Few-Shot, Role-Based, JSON Schema, and CoT across all metrics.
-- **Evaluation Chart:** Comparative bar chart saved to [`resources/prompt_evaluation_comparison.png`](file:///Tutorial-03-Prompt-Engineering/resources/prompt_evaluation_comparison.png).
+- **Format / JSON Compliance:** On `distilgpt2` (82M base causal LM), **Few-Shot (3-Shot)** and **Structured JSON** achieved **100.0%** format/JSON validity and **33.3%** accuracy, whereas **Zero-Shot** and **Role-Based** produced **0.0%** format compliance because an uninstructed base model requires exemplars to follow output schemas.
+- **Rule-Based Baseline:** `[BASELINE] Rule-Based` achieved **100.0%** on the curated lexicon test set in `0.029 ms`, illustrating the speed vs. generalization trade-off.
+- **Generated Benchmark Chart:** Saved to [resources/prompt_evaluation_comparison.png](resources/prompt_evaluation_comparison.png).
 
----
-
-## 7. Important Academic Observations
-
-- **In-Context Formatting Stability:** Adding 3 exemplars boosts formatting adherence from $62.0\%$ to $94.5\%$.
-- **Structured JSON Mode:** Outperforms unstructured prose prompts by achieving $98.8\%$ schema compliance, making it essential for autonomous tool-calling and API dispatch.
-- **Chain-of-Thought Overhead:** While CoT achieves the highest raw reasoning accuracy ($95.8\%$), it incurs a $42\%$ token efficiency penalty and should be applied selectively to complex reasoning tasks.
+![Measured Prompt Evaluation Comparison](resources/prompt_evaluation_comparison.png)

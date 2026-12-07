@@ -2,38 +2,30 @@
 
 **Academic Course:** Generative and Agentic AI (GA & AA)  
 **Specialization:** Artificial Intelligence & Machine Learning (AI & ML)  
-**Module:** Agentic Workflows, ReAct Framework & Tool Calling
+**Module:** Modern Tool-Calling Agents, Pydantic Schemas & Multi-Step Execution
 
 ---
 
 ## 1. Objective
 
-To implement a genuine, autonomous AI agent using modern LangChain tool-calling paradigms. Students learn how to define schema-enforced tools using the `@tool` decorator, inspect the ReAct (Reasoning + Acting) execution loop, observe how foundation models route natural language inquiries to the appropriate operational tools, handle tool execution observations, and recover from errors.
+To build an autonomous tool-calling AI agent using modern LangChain (`@tool`, Pydantic v2 schemas, `bind_tools`, `ToolMessage`) with a bounded multi-step tool-execution loop (`max_iterations=5`) and a transparent deterministic heuristic fallback when offline.
 
 ---
 
-## 2. Core Concepts Covered
+## 2. Implemented Tools ([tools.py](tools.py))
 
-1. **Static Chains vs. Autonomous Agents:** Why agents differ from fixed pipelines by dynamically evaluating runtime goals.
-2. **The ReAct Cycle:**
-   $$\text{Thought} \longrightarrow \text{Action (Tool Call)} \longrightarrow \text{Observation} \longrightarrow \text{Final Answer}$$
-3. **LangChain Tool Creation:** Building tools with docstring functional specifications using `@tool` from `langchain_core.tools`.
-4. **Three Specialized Operational Tools:**
-   - **Calculator (`calculate`):** Safe Python Abstract Syntax Tree (AST) evaluation of mathematical expressions.
-   - **Sample Academic Lookup (`academic_search`):** Educational conceptual lookup over a local demonstration knowledge base (Transformers, RAG, Attention, FAISS, Embeddings) with transparent notification for concepts not present in the demo repository.
-   - **Sample Weather Data Tool (`get_weather`):** Demonstration weather data lookup for supported cities, clearly identifying all returned metrics as static sample values rather than live observations.
-5. **Execution Traces:** Step-by-step observation handling and transparent execution auditing.
+1. **`calculate` (`CalculatorInput`):** Safe Python AST arithmetic evaluator (no `eval()`/`exec()`), blocking code injection and handling division-by-zero cleanly.
+2. **`academic_search` (`AcademicSearchInput`):** Queries a local demonstration AI/CS knowledge base (Transformers, RAG, Attention, LangChain, Embeddings, FAISS) with clear messaging for unlisted topics.
+3. **`get_weather` (`WeatherInput`):** Sample demonstration weather lookup using word-boundary regex normalization so city names containing `"in"` or `"for"` (e.g., `"Berlin"`, `"Singapore"`) are never corrupted.
 
 ---
 
 ## 3. Technology Stack
 
-- **Python 3.10+ / 3.11**
-- **LangChain & LangChain-Core (v0.2+):** Tool decorators (`@tool`), message types (`HumanMessage`, `SystemMessage`, `ToolMessage`), and agent schema bindings (`bind_tools`)
-- **LangChain Google GenAI (`langchain-google-genai`):** Modern `ChatGoogleGenerativeAI` model integration with tool calling
-- **Pydantic (v2):** Strict schema definition and validation for all tool arguments
-- **Python AST:** Safe, injection-free mathematical expression evaluation
-- **Jupyter Notebook & Modular Python:** Interactive and CLI execution modes
+- **Python 3.11** (compatible with 3.10–3.12)
+- **LangChain & LangChain-Core (`@tool`, `ToolMessage`, `bind_tools`)**
+- **`langchain-google-genai`:** `ChatGoogleGenerativeAI` live tool-calling integration
+- **Pydantic v2, Python AST, Pytest** (7 automated tests in [tests/test_agent.py](tests/test_agent.py))
 
 ---
 
@@ -49,57 +41,28 @@ cp .env.example .env
 
 ## 5. How to Run
 
-### Option A: Execute CLI Agent with Custom Query
+### Option A: CLI Agent
 ```bash
 python agent.py "What is 144 / 12 + 25 * 4?"
 python agent.py "Explain the self-attention mechanism in Transformers."
 python agent.py "What is the demonstration sample weather for Bangalore?"
 ```
 
-### Option B: Interactive Demonstration Notebook
+### Option B: Jupyter Notebook
 ```bash
 jupyter notebook tutorial_08.ipynb
 ```
 
----
-
-## 6. Execution Modes & Expected Output
-
-The agent supports two operational modes:
-1. **Live Autonomous LLM Tool-Calling Mode (when `GEMINI_API_KEY` is configured):**
-   - Dispatches query to `ChatGoogleGenerativeAI(model="gemini-1.5-flash")`.
-   - The foundation model evaluates Pydantic schemas and emits structured tool calls.
-   - The tool executes, and its output is wrapped into a `ToolMessage` and returned to the LLM.
-   - The LLM synthesizes a final response grounded in the tool's findings.
-
-2. **Deterministic Heuristic Fallback Mode (when offline or no API key):**
-   - Explicitly identified in console logs:
-     ```
-     [MODE: DETERMINISTIC HEURISTIC FALLBACK]
-     NOTE: GEMINI_API_KEY not configured. Running deterministic dispatcher.
-     (This mode is a verified offline fallback, NOT autonomous LLM reasoning.)
-     ```
-   - Matches intent via validated rule patterns and executes the tool via `tool.invoke()`.
-
-### Example Execution Trace:
+### Option C: Automated Tests (7 tests)
+```bash
+pytest tests/ -v
 ```
-===========================================================================
-USER GOAL: "What is 144 / 12 + 25 * 4?"
-===========================================================================
-⚙️  [FALLBACK DISPATCH]: Invoking tool 'calculate' with {'expression': '144 / 12 + 25 * 4'}
-📊 [TOOL OBSERVATION]: Calculation Result: 144 / 12 + 25 * 4 = 112.0
-
-💬 [FINAL OUTPUT]:
-According to the calculate tool observation:
-Calculation Result: 144 / 12 + 25 * 4 = 112.0
-```
-
-- **Architecture Diagram:** Saved to [`resources/agent_architecture_diagram.png`](file:///Tutorial-08-LangChain-Agent/resources/agent_architecture_diagram.png).
 
 ---
 
-## 7. Important Academic Observations
+## 6. Operational Modes & Architecture
 
-- **Pydantic Tool Schemas:** In modern tool-calling agents, tool docstrings and Pydantic field schemas form the functional specification passed to the foundation model for intent classification and argument extraction.
-- **Transparent Operational Modes:** Distinguishes genuine foundation-model tool selection from pattern-matched offline fallbacks, maintaining academic integrity.
-- **Deterministic Reliability:** Connecting LLMs to deterministic execution tools (such as safe AST evaluators) eliminates symbolic hallucinations and guarantees exact mathematical precision.
+- **Live Autonomous Mode (`GEMINI_API_KEY` set):** Executes a bounded multi-step loop (`max_iterations=5`) invoking tools via `bind_tools`, feeding `ToolMessage` observations back to the model, and normalizing string/block responses.
+- **Deterministic Fallback Mode (Offline):** Explicitly logs `[MODE: DETERMINISTIC HEURISTIC FALLBACK]` so pattern-matched dispatch is never confused with autonomous LLM reasoning.
+
+![Agent Architecture Diagram](resources/agent_architecture_diagram.png)

@@ -45,6 +45,25 @@ Instructions:
 - If a query does not require any tool, answer directly using your conversational reasoning.
 """
 
+def _extract_text_content(content: Any) -> str:
+    """Normalize LangChain AIMessage.content across string and structured content-block lists."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and "text" in item:
+                parts.append(str(item["text"]))
+            else:
+                parts.append(str(item))
+        return "\n".join(parts).strip()
+    return str(content).strip()
+
+
 class AutonomousAgent:
     """
     Modern LangChain Tool-Calling Agent.
@@ -55,7 +74,7 @@ class AutonomousAgent:
         self.tools_list = tools or ALL_TOOLS
         self.tool_map = {t.name: t for t in self.tools_list}
         self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        self.model_name = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+        self.model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
         self.llm = None
         self.llm_with_tools = None
 
@@ -93,8 +112,8 @@ class AutonomousAgent:
         # Mode B: Explicitly Identified Deterministic Heuristic Fallback Mode
         return self._execute_deterministic_fallback(user_query)
 
-    def _execute_live_llm(self, user_query: str) -> dict:
-        """Executes genuine LLM-driven tool calling with ChatGoogleGenerativeAI."""
+    def _execute_live_llm(self, user_query: str, max_iterations: int = 5) -> dict:
+        """Executes genuine LLM-driven tool calling with a bounded multi-step loop."""
         print("[MODE: AUTONOMOUS LLM TOOL-CALLING]")
         print(f"Foundation Model: {self.model_name} (LangChain bind_tools)")
 
@@ -110,28 +129,50 @@ class AutonomousAgent:
             "action": f"User query submitted to {self.model_name} with {len(self.tools_list)} bound tool schemas."
         })
 
-        try:
-            # 1. LLM Tool Selection & Call Request
-            ai_msg = self.llm_with_tools.invoke(messages)
-            messages.append(ai_msg)
+        selected_tools: List[str] = []
+        selected_args: List[Any] = []
 
-            if ai_msg.tool_calls:
-                selected_tool_calls = ai_msg.tool_calls
-                for call in selected_tool_calls:
+        try:
+            final_answer = ""
+            for iteration in range(1, max_iterations + 1):
+                ai_msg = self.llm_with_tools.invoke(messages)
+                messages.append(ai_msg)
+
+                tool_calls = getattr(ai_msg, "tool_calls", None) or []
+                if not tool_calls:
+                    final_answer = _extract_text_content(ai_msg.content)
+                    phase_name = "final_synthesis" if selected_tools else "direct_answer"
+                    action_msg = (
+                        "Synthesized final grounded response incorporating tool observations."
+                        if selected_tools
+                        else "Model determined question can be answered directly without tool invocation."
+                    )
+                    print(f"\n💬 [LLM {'FINAL SYNTHESIS' if selected_tools else 'DIRECT ANSWER'}]:\n{final_answer}\n")
+                    trace.append({
+                        "step": len(trace) + 1,
+                        "phase": phase_name,
+                        "iteration": iteration,
+                        "action": action_msg,
+                    })
+                    break
+
+                for call in tool_calls:
                     tool_name = call["name"]
                     tool_args = call["args"]
-                    call_id = call["id"]
+                    call_id = call.get("id", f"call_{iteration}_{tool_name}")
+                    selected_tools.append(tool_name)
+                    selected_args.append(tool_args)
 
-                    print(f"\n🤖 [LLM DECISION]: Autonomously selected tool '{tool_name}' with args {tool_args}")
+                    print(f"\n🤖 [LLM DECISION (Step {iteration})]: Autonomously selected tool '{tool_name}' with args {tool_args}")
                     trace.append({
                         "step": len(trace) + 1,
                         "phase": "tool_selection",
+                        "iteration": iteration,
                         "tool": tool_name,
                         "arguments": tool_args,
                         "action": f"Model invoked '{tool_name}' with {tool_args}"
                     })
 
-                    # 2. Tool Execution
                     if tool_name in self.tool_map:
                         try:
                             tool_result = self.tool_map[tool_name].invoke(tool_args)
@@ -144,50 +185,30 @@ class AutonomousAgent:
                     trace.append({
                         "step": len(trace) + 1,
                         "phase": "tool_observation",
+                        "iteration": iteration,
                         "tool": tool_name,
                         "observation": tool_result
                     })
 
-                    # 3. Pass Tool Observation back to LLM
                     messages.append(ToolMessage(content=str(tool_result), tool_call_id=call_id))
-
-                # 4. Final LLM Response Synthesis
-                final_ai_msg = self.llm_with_tools.invoke(messages)
-                final_answer = final_ai_msg.content.strip()
-
-                print(f"\n💬 [LLM FINAL SYNTHESIS]:\n{final_answer}\n")
+            else:
+                # Bounded fallback synthesis if max_iterations reached without final text answer
+                summary_msg = self.llm.invoke(messages)
+                final_answer = _extract_text_content(summary_msg.content)
                 trace.append({
                     "step": len(trace) + 1,
-                    "phase": "final_synthesis",
-                    "action": "Synthesized final grounded response incorporating tool observations."
+                    "phase": "max_iterations_synthesis",
+                    "action": f"Reached max_iterations={max_iterations}; synthesized final answer."
                 })
 
-                return {
-                    "mode": "autonomous_llm_tool_calling",
-                    "query": user_query,
-                    "tool_used": [c["name"] for c in selected_tool_calls],
-                    "tool_arguments": [c["args"] for c in selected_tool_calls],
-                    "final_answer": final_answer,
-                    "trace": trace
-                }
-
-            else:
-                # Direct LLM answer without tools
-                final_answer = ai_msg.content.strip()
-                print(f"\n💬 [LLM DIRECT ANSWER]:\n{final_answer}\n")
-                trace.append({
-                    "step": 2,
-                    "phase": "direct_answer",
-                    "action": "Model determined question can be answered directly without tool invocation."
-                })
-                return {
-                    "mode": "autonomous_llm_tool_calling",
-                    "query": user_query,
-                    "tool_used": None,
-                    "tool_arguments": None,
-                    "final_answer": final_answer,
-                    "trace": trace
-                }
+            return {
+                "mode": "autonomous_llm_tool_calling",
+                "query": user_query,
+                "tool_used": selected_tools if selected_tools else None,
+                "tool_arguments": selected_args if selected_args else None,
+                "final_answer": final_answer,
+                "trace": trace
+            }
 
         except Exception as e:
             print(f"[Error in LLM execution]: {e}. Falling back to deterministic dispatcher.")
@@ -225,11 +246,14 @@ class AutonomousAgent:
         elif any(w in q_lower for w in ["weather", "temperature", "forecast", "climate", "rain"]):
             heuristic_reason = "Pattern matched weather lookup terms (sample demonstration data)."
             selected_tool = "get_weather"
-            city = "Bangalore"
-            for c in ["bangalore", "hyderabad", "delhi", "mumbai", "london", "san francisco", "tokyo"]:
-                if c in q_lower:
+            city = ""
+            for c in ["bangalore", "bengaluru", "hyderabad", "delhi", "mumbai", "london", "san francisco", "tokyo"]:
+                if re.search(rf'\b{re.escape(c)}\b', q_lower):
                     city = c
                     break
+            if not city:
+                matches = re.findall(r'\b(?:in|for|at)\s+([a-zA-Z][a-zA-Z\s]{1,30}?)(?:\?|\.|$)', user_query, re.IGNORECASE)
+                city = matches[-1].strip() if matches else user_query.strip()
             tool_input = {"city": city}
 
         # 3. Arithmetic calculation check

@@ -1,30 +1,27 @@
 # GA-TUTORIALS: Technology Stack & Architectural Specifications
 
-This document outlines the core frameworks, foundational architectures, and algorithmic techniques employed across the 10 tutorials.
+This document summarizes the frameworks, models, and algorithms used across the 10 tutorials.
 
 ---
 
-## 1. Core Framework Matrix
+## 1. Layered Architecture
 
 ```
 +-----------------------------------------------------------------------------------------+
 |                                    APPLICATION LAYER                                    |
-|   Streamlit (UI)        FastAPI (REST APIs)       Jupyter (Interactive Notebooks)       |
+|   Streamlit UIs (Tut 04, 06, 10)   FastAPI REST + SSE (Tut 09, 10)   Jupyter Notebooks  |
 +-----------------------------------------------------------------------------------------+
 |                               AGENT & ORCHESTRATION LAYER                               |
-|   LangChain Tool-Calling Agents     TripMind Multi-Agent Coordinator     Prompt Chaining|
+|   LangChain @tool / bind_tools (Tut 08)   TripMind 6 Agents (Tut 09)   Capstone (Tut 10)|
 +-----------------------------------------------------------------------------------------+
 |                               RETRIEVAL & VECTOR DATABASE                               |
-|   FAISS (IndexFlatL2 / IndexFlatIP)       ChromaDB (Persistent Document Store)          |
+|   FAISS (IndexFlatIP / IndexFlatL2)       ChromaDB (Metadata-Filtered Collection)       |
 +-----------------------------------------------------------------------------------------+
 |                                EMBEDDING & TOKENIZATION                                 |
-|   Hugging Face Tokenizers (BPE/WordPiece)       SentenceTransformers (all-MiniLM-L6-v2) |
+|   WordPiece (distilbert) & BPE (distilgpt2)    SentenceTransformers (all-MiniLM-L6-v2)  |
 +-----------------------------------------------------------------------------------------+
 |                                    FOUNDATION MODELS                                    |
-|   Google Gemini (1.5 Flash / 2.0 Flash)     Hugging Face Open-Source (Flan-T5, GPT-2)   |
-+-----------------------------------------------------------------------------------------+
-|                                  HARDWARE ACCELERATION                                  |
-|   PyTorch 2.x (CPU / CUDA / MPS)            NumPy / SciPy High-Performance Vector Math  |
+|   Google Gemini via google-genai (Live API)    Local CPU HF Models (distilgpt2, MiniLM) |
 +-----------------------------------------------------------------------------------------+
 ```
 
@@ -32,36 +29,14 @@ This document outlines the core frameworks, foundational architectures, and algo
 
 ## 2. Component Specifications
 
-### 2.1 Natural Language Processing & Transformers
-- **Hugging Face Transformers (`transformers`):** Model loading, configuration, attention weight inspection, generation strategies (Greedy, Beam Search, Top-K, Top-P sampling).
-- **Hugging Face Tokenizers (`tokenizers`):** Byte-Pair Encoding (BPE), WordPiece, Unigram SentencePiece algorithms. Special token encoding (`[CLS]`, `[SEP]`, `[PAD]`), attention masks, and decoding.
-- **PyTorch (`torch`):** Tensor operations, scaled dot-product attention calculation, softmax normalization, matrix multiplication for $Q, K, V$ projections.
-
-### 2.2 Dense Embeddings & Vector Databases
-- **Sentence Transformers (`sentence-transformers`):** Transformer models fine-tuned with Siamese / Triplet loss for sentence embeddings (`all-MiniLM-L6-v2`, 384 dimensions, cosine-normalized).
-- **Facebook AI Similarity Search (`faiss-cpu`):**
-  - `IndexFlatL2`: Exact Euclidean distance calculation for unnormalized vectors.
-  - `IndexFlatIP`: Inner product calculation equivalent to cosine similarity for L2-normalized embeddings.
-  - `IndexIVFFlat`: Inverted file indexing for clustered approximate nearest neighbor (ANN) retrieval.
-- **ChromaDB (`chromadb`):** Local embedded vector database with DuckDB / SQLite metadata persistence, automated chunk embedding, and metadata-filtered similarity queries.
-
-### 2.3 Document Processing & Extraction
-- **PyMuPDF (`fitz`):** High-speed PDF text parsing, page-by-page metadata retention, bounding-box text extraction.
-- **Recursive Character Text Splitter:** Sliding-window text chunking with configurable `chunk_size` (e.g. 1000 characters) and `chunk_overlap` (e.g. 150 characters) respecting paragraph and sentence boundaries.
-
-### 2.4 Agentic AI & Tool-Calling Architecture
-- **LangChain Core & Community (`langchain`):** Modern tool-calling pattern (`create_tool_calling_agent`, `AgentExecutor`), schema validation using Pydantic, dynamic tool selection, error observation loops.
-- **Custom Multi-Agent Orchestration (TripMind AI Architecture):**
-  - **Coordinator Agent:** Decomposes complex user requests, schedules task graphs, and aggregates multi-agent outputs.
-  - **Specialized Worker Agents:** Destination Research, Weather Intelligence, Local Discovery, Budget Management, and Itinerary Planning.
-  - **Fault Tolerance:** Dual-mode execution supporting live LLM generation with fallback offline knowledge base generators.
-
-### 2.5 Evaluation & Hallucination Metrics
-- **Information Retrieval Metrics:**
-  - $\text{Precision}@K = \frac{|\text{Retrieved Docs} \cap \text{Relevant Docs}|}{K}$
-  - $\text{Recall}@K = \frac{|\text{Retrieved Docs} \cap \text{Relevant Docs}|}{|\text{Relevant Docs}|}$
-  - $\text{MRR} = \frac{1}{|Q|}\sum_{i=1}^{|Q|} \frac{1}{\text{rank}_i}$
-- **Generation & Faithfulness Metrics:**
-  - **Semantic Answer Relevancy:** Cosine similarity between query embedding and answer embedding.
-  - **Faithfulness / Groundedness:** Claim extraction via sentence boundary decomposition, mapped against retrieved context chunks using cosine similarity thresholding ($\tau = 0.45$).
-  - **Hallucination Index:** Fraction of unsupported generated claims relative to total generated claims.
+- **Transformers & Attention (Tut 01–03):** PyTorch + Hugging Face `transformers` (`distilgpt2` with `attn_implementation="eager"` for causal attention extraction and Greedy/Beam/Temperature/Top-$K$/Top-$P$ decoding; `distilbert-base-uncased` for WordPiece `##` subwords and `[CLS]`/`[SEP]`/`[PAD]` tensors).
+- **Dense Embeddings & Vector Stores (Tut 02, 05, 06, 07, 10):** `sentence-transformers` (`all-MiniLM-L6-v2`, 384-d) normalized with `faiss.normalize_L2()` into `faiss.IndexFlatIP` (cosine similarity) and `faiss.IndexFlatL2` (Euclidean distance), plus `chromadb` metadata-filtered collections and `scikit-learn` `TfidfVectorizer` lexical baselines.
+- **Document Processing (Tut 06, 07, 10):** `pymupdf` page-by-page extraction with whitespace normalization and sliding-window character chunking with configurable overlap.
+- **Agentic Frameworks (Tut 08–10):**
+  - **Tutorial 08:** `langchain` / `langchain_core` `@tool` schemas, Pydantic v2 validation, `bind_tools`, `ToolMessage` bounded multi-step loop, and safe Python AST evaluation.
+  - **Tutorial 09 (TripMind AI):** Async FastAPI + SQLAlchemy (`aiosqlite` / `asyncpg`) orchestrating 6 specialized agents (`destination`, `weather`, `local_discovery`, `budget`, `itinerary`, `coordinator`) with Open-Meteo / OSM Nominatim+Overpass integrations and offline curated fallback generators.
+  - **Tutorial 10 (Capstone):** Shared `rag/` and `agents/` engine serving both FastAPI REST endpoints and Streamlit UI (`Embedded` or `FastAPI REST Service` mode).
+- **Evaluation Metrics (Tut 03, 05, 07):**
+  - Prompting (Tut 03): Accuracy %, Format/JSON Validity %, Consistency %, Latency (ms).
+  - Retrieval (Tut 05, 07): Precision@K, Recall@K, Mean Reciprocal Rank (MRR) over in-domain queries, plus separate OOD Rejection Accuracy via cosine thresholding.
+  - Grounding Estimate (Tut 07, 10): Sentence-level embedding similarity ($\tau = 0.65$ in Tut 07) and lexical word-overlap heuristic (Tut 10), explicitly documented as heuristics rather than formal NLI entailment models.

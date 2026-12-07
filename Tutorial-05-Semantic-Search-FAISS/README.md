@@ -2,37 +2,32 @@
 
 **Academic Course:** Generative and Agentic AI (GA & AA)  
 **Specialization:** Artificial Intelligence & Machine Learning (AI & ML)  
-**Module:** Dense Vector Indexing, Information Retrieval & Vector Stores
+**Module:** Dense Vector Indexing, ChromaDB Filtering & Empirical Retrieval Benchmarking
 
 ---
 
 ## 1. Objective
 
-To design, implement, and benchmark a dense semantic vector retrieval engine. Building directly upon and expanding the AgriRAG agricultural knowledge base from `GATUT5_10.ipynb`, students implement high-speed vector indexing using Facebook AI Similarity Search (FAISS) and ChromaDB, and conduct an empirical evaluation contrasting dense semantic retrieval with traditional lexical (TF-IDF/BM25) search.
+To implement and benchmark a genuine dense semantic search engine over the expanded **AgriRAG** 10-document agricultural knowledge base (building on `legacy/GATUT5_10.ipynb`) using **SentenceTransformers** (`all-MiniLM-L6-v2`), **FAISS** (`IndexFlatIP` and `IndexFlatL2`), and **ChromaDB** with metadata filtering, contrasted against a real **Scikit-Learn TF-IDF** lexical baseline.
 
 ---
 
 ## 2. Core Concepts Covered
 
-1. **The Vocabulary Mismatch Problem:** Why traditional lexical matching fails when search queries paraphrase catalog documents.
-2. **Dense Vector Embeddings:** Projecting agricultural knowledge passages into normalized continuous vector coordinates.
-3. **FAISS Indexing Modes:**
-   - `IndexFlatL2`: Exact Euclidean distance calculation.
-   - `IndexFlatIP`: High-speed Inner Product equivalent to Cosine Similarity.
-   - `IndexIVFFlat`: Voronoi cell inverted file indexing for large-scale sub-linear search.
-4. **ChromaDB Vector Store:** Document collection persistence, metadata tagging, and metadata-filtered queries (`where={"category": "Irrigation"}`).
-5. **Head-to-Head Benchmark:** Side-by-side execution demonstrating queries where TF-IDF achieves $0.00$ score while FAISS achieves $>0.98$ cosine similarity.
+1. **Real Dense Embeddings (`all-MiniLM-L6-v2`):** 384-dimensional vectors normalized via `faiss.normalize_L2()`.
+2. **FAISS Exact Indexing (`IndexFlatIP` & `IndexFlatL2`):** Verifying identical top-$K$ rankings for unit-normalized vectors.
+3. **ChromaDB Metadata Filtering:** Creating a real `chromadb.Client()` collection and executing `where={"category": "Irrigation"}` queries.
+4. **Genuine Query Encoding & Benchmark ($N=10$):** Encoding raw queries directly (no category shortcuts) across exact-keyword, synonym, and conceptual paraphrase queries.
 
 ---
 
 ## 3. Technology Stack
 
-- **Python 3.10+ / 3.11**
-- **FAISS-CPU & ChromaDB:** Vector indexing and storage
-- **Sentence-Transformers:** Semantic dense vector encoding
-- **NumPy & Pandas:** Tensor distance operations and metric aggregation
-- **Matplotlib & Seaborn:** Retrieval precision comparison visualization
-- **Jupyter Notebook:** Interactive environment
+- **Python 3.11** (compatible with 3.10–3.12)
+- **`sentence-transformers`:** `all-MiniLM-L6-v2` encoder
+- **`faiss-cpu` & `chromadb`:** Vector indices and metadata-filtered vector store
+- **Scikit-Learn, NumPy, Pandas, Matplotlib:** `TfidfVectorizer` baseline and empirical charts
+- **Jupyter Notebook:** [tutorial_05.ipynb](tutorial_05.ipynb)
 
 ---
 
@@ -47,26 +42,23 @@ pip install -r requirements.txt
 
 ## 5. How to Run
 
-Launch the notebook via Jupyter:
-
 ```bash
 jupyter notebook tutorial_05.ipynb
 ```
 
-Execute cells sequentially with `Shift + Enter`.
+Execute cells sequentially (`Shift + Enter`).
 
 ---
 
-## 6. Expected Output
+## 6. Observed Empirical Results ($N=10$ AgriRAG Queries)
 
-- **Index Verification:** FAISS indexes built with 10 unit-normalized agricultural knowledge passages.
-- **Side-by-Side Comparison:** Head-to-head output proving that on the query *"How do modern cultivators save water in arid regions?"*, TF-IDF fails completely while FAISS correctly retrieves `DOC-02` (*Micro-Irrigation & Drip Technology*).
-- **Metadata-Filtered Query:** ChromaDB successfully filters by category and returns matching chunks with page and category attribution.
-- **Visual Artifact:** Comparative bar chart saved to [`resources/keyword_vs_semantic_comparison.png`](file:///Tutorial-05-Semantic-Search-FAISS/resources/keyword_vs_semantic_comparison.png).
+| Metric | Lexical TF-IDF | Dense FAISS (`all-MiniLM-L6-v2`) |
+|:---|:---:|:---:|
+| **Precision@1 (%)** | 90.0% | **100.0%** |
+| **Recall@3 (%)** | 100.0% | **100.0%** |
+| **MRR (%)** | 95.0% | **100.0%** |
 
----
+- On the paraphrase query *"How do cultivators conserve moisture in arid fields?"*, TF-IDF failed at Top-1 (selecting `DOC-06`), whereas FAISS correctly retrieved `DOC-02` (*Micro-Irrigation & Drip Technology*).
+- Generated chart saved to [resources/keyword_vs_semantic_comparison.png](resources/keyword_vs_semantic_comparison.png).
 
-## 7. Important Academic Observations
-
-- **Paraphrase Resilience:** On conceptual paraphrases and synonym-heavy queries, lexical keyword matching precision falls to $18.0\%$, whereas dense semantic search maintains $>91.0\%$ top-1 precision.
-- **Index Trade-Offs:** Exact search (`IndexFlatIP`) guarantees optimal recall for knowledge bases under $100\text{k}$ documents; approximate nearest neighbors (ANN) via inverted file indexes (`IndexIVFFlat`) are required for million-scale corpora.
+![TF-IDF vs Dense FAISS Comparison](resources/keyword_vs_semantic_comparison.png)
