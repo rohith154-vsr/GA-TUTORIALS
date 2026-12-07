@@ -3,8 +3,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 from typing import List
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-ENV_PATH = BASE_DIR / ".env"
+APP_DIR = Path(__file__).resolve().parent
+BASE_DIR = APP_DIR.parent
+ENV_PATH = APP_DIR / ".env" if (APP_DIR / ".env").exists() else BASE_DIR / ".env"
+DEFAULT_DB_PATH = (APP_DIR / "tripmind.db").as_posix()
 
 
 class Settings(BaseSettings):
@@ -17,10 +19,10 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
     APP_ENV: str = "development"
-    DATABASE_URL: str = "sqlite+aiosqlite:///./tripmind.db"
+    DATABASE_URL: str = f"sqlite+aiosqlite:///{DEFAULT_DB_PATH}"
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     CORS_ORIGIN_REGEX: str = ""
-    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_MODEL: str = "gemini-2.0-flash"
     OPENAI_MODEL: str = "gpt-4o-mini"
     LLM_TIMEOUT: int = 90
     HTTP_TIMEOUT: int = 30

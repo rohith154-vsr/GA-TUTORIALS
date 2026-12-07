@@ -10,6 +10,7 @@ strict Pydantic input schemas matching OpenAI / Gemini function-calling standard
 
 import math
 import ast
+import re
 import operator
 from typing import Optional, Dict
 from pydantic import BaseModel, Field
@@ -156,13 +157,14 @@ def get_weather(city: str) -> str:
     Input should be a supported city name like 'Bangalore', 'London', or 'Tokyo'.
     NOTE: This tool returns static SAMPLE DATA for educational demonstration, NOT live observations.
     """
-    clean_city = city.lower().strip().replace("weather", "").replace("in", "").replace("for", "").strip()
-    clean_city = clean_city.replace("?", "").replace(",", "").strip()
+    clean_city = re.sub(r'\b(?:weather|forecast|temperature|in|for|of|the|at)\b', ' ', city.lower())
+    clean_city = re.sub(r'[?,!.]', '', clean_city)
+    clean_city = re.sub(r'\s+', ' ', clean_city).strip()
 
     if clean_city in _SAMPLE_WEATHER_DB:
         info = _SAMPLE_WEATHER_DB[clean_city]
         return (
-            f"[SAMPLE DATA - Demonstration Weather Lookup for {city.title()}]:\n"
+            f"[SAMPLE DATA - Demonstration Weather Lookup for {clean_city.title()}]:\n"
             f"- Temperature: {info['temp']} (Fixed Sample Value)\n"
             f"- Condition: {info['condition']}\n"
             f"- Humidity: {info['humidity']}\n"

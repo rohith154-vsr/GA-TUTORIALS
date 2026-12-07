@@ -309,7 +309,8 @@ async def orchestrate(
     is_fallback = coord_meta["is_fallback"]
     errors = [coord_meta["error"]] if (is_fallback and coord_meta.get("error")) else []
     if not is_fallback:
-        llm_label = "Google Gemini 3.5 Flash Lite" if coord_meta.get("provider_used") == "gemini" else "OpenAI GPT-4o-mini"
+        model_label = coord_meta.get("model") or "Gemini"
+        llm_label = f"Google Gemini ({model_label})" if coord_meta.get("provider_used") == "gemini" else f"OpenAI ({model_label})"
         data_sources = [llm_label, "Multi-Agent Synthesis"]
         source_type = "llm"
     else:

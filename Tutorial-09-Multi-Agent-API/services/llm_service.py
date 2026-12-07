@@ -39,9 +39,13 @@ class LLMService:
 
     def _get_gemini(self):
         if self._gemini_client is None:
-            import google.generativeai as genai
-            genai.configure(api_key=settings.GEMINI_API_KEY, transport="rest")
-            self._gemini_client = genai.GenerativeModel(settings.GEMINI_MODEL)
+            try:
+                from google import genai
+                self._gemini_client = ("google-genai", genai.Client(api_key=settings.GEMINI_API_KEY))
+            except ImportError:
+                import google.generativeai as genai_legacy
+                genai_legacy.configure(api_key=settings.GEMINI_API_KEY, transport="rest")
+                self._gemini_client = ("legacy", genai_legacy.GenerativeModel(settings.GEMINI_MODEL))
         return self._gemini_client
 
     def _get_openai(self):
@@ -124,12 +128,24 @@ class LLMService:
         return data
 
     async def _generate_gemini(self, prompt: str, system_prompt: Optional[str]) -> str:
-        model = self._get_gemini()
+        sdk_kind, client_or_model = self._get_gemini()
+        loop = asyncio.get_running_loop()
+        if sdk_kind == "google-genai":
+            from google.genai import types
+            config = types.GenerateContentConfig(system_instruction=system_prompt) if system_prompt else None
+            response = await loop.run_in_executor(
+                None,
+                lambda: client_or_model.models.generate_content(
+                    model=settings.GEMINI_MODEL,
+                    contents=prompt,
+                    config=config,
+                ),
+            )
+            return response.text or ""
         full = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
-        loop = asyncio.get_event_loop()
         response = await loop.run_in_executor(
             None,
-            lambda: model.generate_content(full)
+            lambda: client_or_model.generate_content(full)
         )
         return response.text
 

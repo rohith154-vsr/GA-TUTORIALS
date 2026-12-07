@@ -44,12 +44,9 @@ from sentence_transformers import SentenceTransformer
 
 # Optional PDF extraction
 try:
-    import pymupdf as fitz
+    import pymupdf
 except ImportError:
-    try:
-        import fitz
-    except ImportError:
-        fitz = None
+    pymupdf = None
 
 # -----------------------------------------------------------------------------
 # Document Chunks from Tutorial 06 / Knowledge Base
@@ -158,38 +155,51 @@ class RAGEvaluator:
                 results.append((self.chunks[idx], float(dist), int(idx)))
         return results
 
-    def generate_answer(self, query: str, top_chunks: list, is_in_domain: bool) -> str:
+    def generate_answer(
+        self,
+        query: str,
+        top_chunks: list,
+        is_in_domain: bool = True,
+        ood_threshold: float = 0.30,
+    ) -> str:
         """
-        Generates answer. If GEMINI_API_KEY is configured, calls Gemini.
-        Otherwise, uses grounded extractive synthesis citing document page numbers.
-        If top_chunks is empty, safely returns standard no-context response without crashing.
+        Generates answer using top retrieved chunks.
+        Uses FAISS similarity threshold (ood_threshold) rather than ground-truth labels
+        to decide out-of-domain negative rejection.
         """
-        if not top_chunks:
+        if not top_chunks or top_chunks[0][1] < ood_threshold:
             return "I could not find the answer in the uploaded document."
 
-        api_key = os.getenv("GEMINI_API_KEY", "")
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
         context_str = "\n".join([f"[Page {c['page']}]: {c['text']}" for c, _, _ in top_chunks[:2]])
 
         if api_key and api_key != "your_gemini_api_key_here":
+            prompt = (
+                f"Context:\n{context_str}\n\n"
+                f"Question: {query}\n\n"
+                f"Instructions: Answer strictly using facts from the provided context. Cite the page number in brackets. "
+                f"If the answer cannot be found in the context, output exactly: 'I could not find the answer in the uploaded document.'"
+            )
             try:
-                import google.generativeai as genai
-                genai.configure(api_key=api_key)
-                model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-1.5-flash"))
-                prompt = (
-                    f"Context:\n{context_str}\n\n"
-                    f"Question: {query}\n\n"
-                    f"Instructions: Answer strictly using facts from the provided context. Cite the page number in brackets. "
-                    f"If the answer cannot be found in the context, output exactly: 'I could not find the answer in the uploaded document.'"
+                from google import genai
+                client = genai.Client(api_key=api_key)
+                resp = client.models.generate_content(
+                    model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+                    contents=prompt,
                 )
-                resp = model.generate_content(prompt)
-                return resp.text.strip()
+                return (resp.text or "").strip()
+            except ImportError:
+                try:
+                    import google.generativeai as genai_legacy
+                    genai_legacy.configure(api_key=api_key)
+                    model = genai_legacy.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-1.5-flash"))
+                    return model.generate_content(prompt).text.strip()
+                except Exception:
+                    pass
             except Exception:
                 pass
 
         # Deterministic Grounded Extractive Synthesis
-        if not is_in_domain:
-            return "I could not find the answer in the uploaded document."
-
         top_c = top_chunks[0][0]
         sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', top_c["text"]) if len(s.strip()) > 10]
         selected = sentences[:2] if len(sentences) >= 2 else sentences
@@ -197,7 +207,7 @@ class RAGEvaluator:
             return f"Based on [Page {top_c['page']}], {top_c['text'][:120]}..."
         return f"Based on [Page {top_c['page']}], " + " ".join(selected)
 
-    def evaluate_all(self, k: int = 4, ood_threshold: float = 0.40) -> tuple:
+    def evaluate_all(self, k: int = 4, ood_threshold: float = 0.30) -> tuple:
         """
         Executes complete evaluation across all benchmark queries.
         Separates in-domain retrieval ranking metrics from out-of-domain rejection metrics.
@@ -257,8 +267,8 @@ class RAGEvaluator:
                 rr = np.nan
                 rr_display = "N/A (OOD)"
 
-            # 3. Answer Generation
-            generated_ans = self.generate_answer(q, retrieved, is_in_domain)
+            # 3. Answer Generation (driven strictly by similarity threshold, not ground-truth labels)
+            generated_ans = self.generate_answer(q, retrieved, is_in_domain=is_in_domain, ood_threshold=ood_threshold)
 
             # 4. Context Relevance (Cosine between Query & Top Context Chunk)
             if top_chunk["text"].strip():
@@ -325,6 +335,9 @@ class RAGEvaluator:
         ood_rejection_acc = (ood_correctly_rejected / ood_total * 100.0) if ood_total > 0 else 100.0
         ood_false_acc = 100.0 - ood_rejection_acc
 
+        in_domain_correctness = [
+            r["Answer Correctness %"] for r in results if r["Reciprocal Rank"] != "N/A (OOD)"
+        ]
         metrics_dict = {
             "mrr": mrr,
             "in_domain_precision_k": mean_precision,
@@ -334,6 +347,7 @@ class RAGEvaluator:
             "ood_rejection_accuracy": ood_rejection_acc,
             "ood_false_acceptance_rate": ood_false_acc,
             "mean_context_relevance": float(df["Context Relevance %"].mean()),
+            "mean_in_domain_answer_correctness": float(np.mean(in_domain_correctness)) if in_domain_correctness else 0.0,
             "mean_answer_correctness": float(df["Answer Correctness %"].mean()),
             "mean_semantic_grounding": float(df["Semantic Grounding Est %"].mean()),
             "mean_unsupported_claim": float(df["Unsupported Claim Est %"].mean())
@@ -400,10 +414,11 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
         idx = faiss.IndexFlatIP(dim)
         idx.add(embs)
 
-        # 3. Measure empirical metrics
+        # 3. Measure empirical metrics including actual claim-level semantic grounding
         precisions = []
         recalls = []
         relevances = []
+        groundings = []
 
         for q, keyphrase in benchmark_queries:
             q_emb = encoder.encode([q], convert_to_numpy=True).astype("float32")
@@ -414,19 +429,38 @@ def run_chunk_size_experiment(model_name: str = "all-MiniLM-L6-v2") -> dict:
             hits = sum(1 for t in retrieved_texts if keyphrase.lower() in t.lower())
             precisions.append((hits / 4.0) * 100.0)
             recalls.append(100.0 if hits > 0 else 0.0)
-            relevances.append(float(dists[0][0]) * 100.0)
+            relevances.append(float(dists[0][0]) * 100.0 if len(dists[0]) > 0 else 0.0)
+
+            # Measure actual claim-level grounding of extractive answer against retrieved context
+            if retrieved_texts:
+                top_txt = retrieved_texts[0]
+                ans_sents = [s.strip() for s in re.split(r'(?<=[.!?])\s+', top_txt) if len(s.strip()) > 8]
+                ans_text = " ".join(ans_sents[:2]) if ans_sents else top_txt
+                claims = decompose_into_claims(ans_text) or [ans_text]
+                ctx_full = " ".join(retrieved_texts)
+                ctx_sents = [s.strip() for s in re.split(r'(?<=[.!?])\s+', ctx_full) if len(s.strip()) > 8] or [ctx_full]
+                ctx_embs = encoder.encode(ctx_sents, convert_to_numpy=True, show_progress_bar=False)
+                claim_embs = encoder.encode(claims, convert_to_numpy=True, show_progress_bar=False)
+                sup = 0
+                for c_emb in claim_embs:
+                    max_s = max(cosine_similarity(c_emb, s_emb) for s_emb in ctx_embs)
+                    if max_s >= 0.65:
+                        sup += 1
+                groundings.append((sup / len(claims)) * 100.0)
+            else:
+                groundings.append(0.0)
 
         mean_prec = float(np.mean(precisions))
         mean_rec = float(np.mean(recalls))
         mean_rel = float(np.mean(relevances))
-        estimated_grounding = min(100.0, 75.0 + (c_size / 1000.0) * 20.0 + (mean_prec / 10.0))
+        mean_grounding = float(np.mean(groundings))
 
         exp_results["Chunk Size"].append(name)
         exp_results["Total Chunks"].append(len(chunks))
         exp_results["Retrieval Precision@4 %"].append(round(mean_prec, 1))
         exp_results["Retrieval Recall@4 %"].append(round(mean_rec, 1))
         exp_results["Context Relevance %"].append(round(mean_rel, 1))
-        exp_results["Semantic Grounding Est %"].append(round(estimated_grounding, 1))
+        exp_results["Semantic Grounding Est %"].append(round(mean_grounding, 1))
 
     return exp_results
 
@@ -451,14 +485,15 @@ if __name__ == "__main__":
     print("-" * 90)
     print("2. GENERATION & RELEVANCE METRICS:")
     print(f"   - Mean Context Relevance       : {metrics['mean_context_relevance']:.2f}%")
-    print(f"   - Mean Answer Correctness      : {metrics['mean_answer_correctness']:.2f}%")
+    print(f"   - In-Domain Answer Correctness : {metrics['mean_in_domain_answer_correctness']:.2f}% (N={metrics['in_domain_count']})")
+    print(f"   - Overall Answer Correctness   : {metrics['mean_answer_correctness']:.2f}% (incl. OOD)")
     print("-" * 90)
     print("3. GROUNDING ESTIMATES (SentenceTransformer Cosine Heuristic, not NLI Entailment):")
     print(f"   - Semantic Grounding Estimate  : {metrics['mean_semantic_grounding']:.2f}%")
     print(f"   - Unsupported Claim Estimate   : {metrics['mean_unsupported_claim']:.2f}%")
     print("-" * 90)
     print("4. OUT-OF-DOMAIN (OOD) REJECTION PERFORMANCE (Denominator: N_ood = " f"{metrics['ood_count']} query):")
-    print(f"   - OOD Rejection Accuracy       : {metrics['ood_rejection_accuracy']:.2f}% (Threshold sim < 0.40)")
+    print(f"   - OOD Rejection Accuracy       : {metrics['ood_rejection_accuracy']:.2f}% (Threshold sim < 0.30)")
     print(f"   - OOD False Acceptance Rate    : {metrics['ood_false_acceptance_rate']:.2f}%")
     print("=" * 90)
 

@@ -125,6 +125,16 @@ class TestEmptyRetrieval(unittest.TestCase):
         self.assertEqual(ans_ood, "I could not find the answer in the uploaded document.")
         self.assertNotIn("[Page", ans_ood)
 
+        # Test low-similarity chunk is rejected purely by ood_threshold regardless of is_in_domain
+        low_chunk = {"chunk_id": 0, "page": 1, "text": "Unrelated text about transformers."}
+        ans_low = evaluator.generate_answer(
+            query="How is a car built?",
+            top_chunks=[(low_chunk, 0.20, 0)],
+            is_in_domain=True,
+            ood_threshold=0.30,
+        )
+        self.assertEqual(ans_low, "I could not find the answer in the uploaded document.")
+
     def test_existing_normal_retrieval_behaviour_unchanged(self):
         """4. Verify that normal retrieval behavior with non-empty results remains intact."""
         evaluator = self._create_evaluator()

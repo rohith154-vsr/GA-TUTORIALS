@@ -1,15 +1,17 @@
 {
-  "origin": "Paris",
-  "destination": "Rome",
-  "departure_date": "2026-09-10",
-  "return_date": "2026-09-15",
-  "num_travelers": 2,
-  "budget": 2000.0,
-  "currency": "EUR",
-  "travel_style": "Cultural",
-  "interests": [
-    "Historical Places",
-    "Food",
-    "Architecture"
-  ]
+  "preferences": {
+    "origin": "Paris",
+    "destination": "Rome",
+    "departure_date": "2026-09-10",
+    "return_date": "2026-09-15",
+    "num_travelers": 2,
+    "budget": 2000.0,
+    "currency": "EUR",
+    "travel_style": "Cultural",
+    "interests": [
+      "Historical Places",
+      "Food",
+      "Architecture"
+    ]
+  }
 }

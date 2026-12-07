@@ -8,33 +8,31 @@
 
 ## 1. Objective
 
-To understand and implement the complete text representation pipeline of modern NLP and Generative AI: from character, word, and subword tokenization (BPE, WordPiece, SentencePiece) through dense contextual vector embeddings, mathematical distance metrics (Cosine vs. Euclidean), and semantic similarity search ranking.
+To implement the end-to-end NLP representation pipeline: abbreviation-safe sentence and word segmentation, from-scratch Byte-Pair Encoding (BPE), real pretrained WordPiece (`distilbert-base-uncased`) and BPE (`distilgpt2`) tokenizers, dense `SentenceTransformer` embeddings (`all-MiniLM-L6-v2`), mathematical proof of Euclidean-Cosine metric equivalence, and genuine lexical vs. semantic query search.
 
 ---
 
 ## 2. Core Concepts Covered
 
-1. **Word & Sentence Segmentation:** Overcoming punctuation boundary ambiguity.
-2. **Subword Tokenization Algorithms:**
-   - **Byte-Pair Encoding (BPE):** Iterative pair frequency merging (GPT, Llama).
-   - **WordPiece:** Likelihood maximization and `##` continuation prefixes (BERT).
-   - **SentencePiece / Unigram:** Language-agnostic raw byte stream tokenization.
-3. **BERT Special Tokens:** `[CLS]`, `[SEP]`, `[PAD]`, `token_type_ids`, and `attention_mask`.
-4. **Embedding Topologies:** Sparse one-hot encodings vs. static dense vectors (Word2Vec) vs. dynamic contextual Transformer representations.
-5. **Sentence Aggregation:** Mean pooling over token embeddings vs. `[CLS]` representation.
-6. **Distance Metric Equivalence:** Mathematical proof that for $L_2$-normalized unit vectors:
+1. **Abbreviation-Safe Segmentation:** Handling abbreviations (`Dr.`, `e.g.`) cleanly without invalid variable-width regex lookbehinds.
+2. **Subword Tokenization:**
+   - **From-Scratch BPE:** Iterative pair frequency merging.
+   - **Pretrained WordPiece & BPE:** Comparing `##` subword splits (`distilbert-base-uncased`) against GPT BPE (`distilgpt2`) and special tokens (`[CLS]`, `[SEP]`, `[PAD]`, `token_type_ids`, `attention_mask`).
+3. **Dense Sentence Embeddings:** 384-dimensional unit-normalized vectors from `all-MiniLM-L6-v2`.
+4. **Metric Equivalence Verification:**
    $$\|\mathbf{u} - \mathbf{v}\|_2 = \sqrt{2 - 2 \cdot \text{CosineSimilarity}(\mathbf{u}, \mathbf{v})}$$
-7. **Semantic Search Engine:** Query ranking, top-$K$ retrieval, and pairwise corpus similarity heatmap visualization.
+5. **Lexical vs. Semantic Search:** Head-to-head ranking encoding the raw query string with `TfidfVectorizer` vs. `SentenceTransformer` across a 9-document corpus (Agriculture, AI, Space).
 
 ---
 
 ## 3. Technology Stack
 
-- **Python 3.10+ / 3.11**
-- **NumPy:** Matrix algebra, unit-vector normalization, cosine similarity
-- **Matplotlib & Seaborn:** Semantic similarity matrix heatmap
-- **Regex (`re`):** Rule-based sentence segmentation and BPE pair merging
-- **Jupyter Notebook:** Interactive environment
+- **Python 3.11** (compatible with 3.10–3.12)
+- **Hugging Face `transformers` & `tokenizers`:** Pretrained WordPiece and BPE tokenizers
+- **`sentence-transformers`:** `all-MiniLM-L6-v2` embeddings
+- **Scikit-Learn & NumPy:** `TfidfVectorizer` baseline and vector distance math
+- **Matplotlib & Seaborn:** Pairwise corpus similarity heatmap
+- **Jupyter Notebook:** [tutorial_02.ipynb](tutorial_02.ipynb)
 
 ---
 
@@ -49,27 +47,18 @@ pip install -r requirements.txt
 
 ## 5. How to Run
 
-Launch the notebook via Jupyter:
-
 ```bash
 jupyter notebook tutorial_02.ipynb
 ```
 
-Execute cells sequentially with `Shift + Enter`.
+Execute cells sequentially (`Shift + Enter`).
 
 ---
 
-## 6. Expected Output
+## 6. Generated Output & Visual Artifact
 
-- **Sentence and Word Tokenization:** Correct segmentation of multi-sentence paragraphs handling abbreviations (`"Dr."`, `"e.g."`).
-- **BPE Iterative Merges:** Step-by-step trace showing pair frequency counts and vocabulary expansion.
-- **Metric Verification:** Empirical confirmation that Euclidean distance and $\sqrt{2 - 2 \cdot \cos(\theta)}$ match with $0.0\times 10^0$ error discrepancy.
-- **Visual Artifact:** High-resolution semantic similarity heatmap saved to [`resources/semantic_similarity_matrix.png`](file:///Tutorial-02-Tokenization-Embeddings/resources/semantic_similarity_matrix.png).
-- **Semantic Search Results:** Queries retrieving matching passages across Agriculture, AI, and Space domains with $>0.97$ cosine similarity.
+- **Segmentation & Subwords:** Clean 2-sentence segmentation, 5-step BPE merge trace, and real WordPiece `[CLS]`/`[SEP]`/`[PAD]` tensors.
+- **Metric Equivalence:** Empirical discrepancy between $\|\mathbf{u}-\mathbf{v}\|_2$ and $\sqrt{2 - 2\cos(\theta)}$ verified at floating-point precision ($<10^{-7}$).
+- **Similarity Matrix Heatmap:** Saved to [resources/semantic_similarity_matrix.png](resources/semantic_similarity_matrix.png).
 
----
-
-## 7. Important Academic Observations
-
-- **Out-of-Vocabulary Resilience:** Subword algorithms solve the fixed-vocabulary dilemma by falling back to constituent characters for unseen words while maintaining compact IDs for frequent words.
-- **Why Cosine Similarity Dominates NLP:** Sentence length variations alter embedding vector magnitudes; cosine similarity normalizes by vector length, focusing purely on semantic angular orientation.
+![Pairwise Semantic Similarity Matrix](resources/semantic_similarity_matrix.png)

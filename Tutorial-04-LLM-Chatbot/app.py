@@ -63,11 +63,11 @@ with st.sidebar:
     )
     
     max_history_turns = st.slider(
-        "Context Window (Sliding Window Size)",
-        min_value=2,
+        "Context Window (Conversation Turns Retained)",
+        min_value=1,
         max_value=20,
-        value=8,
-        help="Maximum recent message pairs retained in context to prevent token overflows."
+        value=5,
+        help="Maximum recent conversation turns (each turn = 1 user + 1 assistant message, i.e., 2 * N messages) retained in active LLM context."
     )
     
     system_instruction = st.text_area(
@@ -89,52 +89,137 @@ with st.sidebar:
 # -----------------------------------------------------------------------------
 # LLM Response Generator (Live Gemini + Offline Simulator)
 # -----------------------------------------------------------------------------
-def generate_llm_response(prompt: str, history: list, key: str, model: str, temp: float, sys_prompt: str) -> str:
+def _build_sliding_window(history: list, max_turns: int) -> list:
+    """Retain at most max_turns recent conversation pairs (2 * max_turns messages)."""
+    if max_turns <= 0:
+        return []
+    return history[-(max_turns * 2):]
+
+
+def _call_gemini_with_history(
+    prompt: str,
+    recent_history: list,
+    key: str,
+    model_id: str,
+    temp: float,
+    sys_prompt: str,
+) -> str:
+    """
+    Send system instruction + sliding-window conversation history + new user prompt
+    to Gemini using google-genai (preferred) or legacy google-generativeai.
+    """
+    # Build multi-turn contents preserving chronological user/model roles
+    # Exclude leading assistant greeting if it's the very first turn before any user message
+    trimmed = list(recent_history)
+    while trimmed and trimmed[0].get("role") == "assistant":
+        trimmed.pop(0)
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=key.strip())
+        contents = []
+        for msg in trimmed:
+            role = "user" if msg.get("role") == "user" else "model"
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
+        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
+
+        config = types.GenerateContentConfig(
+            system_instruction=sys_prompt,
+            temperature=temp,
+            max_output_tokens=1024,
+        )
+        response = client.models.generate_content(
+            model=model_id,
+            contents=contents,
+            config=config,
+        )
+        return response.text or ""
+    except ImportError:
+        import google.generativeai as genai_legacy
+
+        genai_legacy.configure(api_key=key.strip())
+        client_model = genai_legacy.GenerativeModel(
+            model_name=model_id,
+            system_instruction=sys_prompt,
+        )
+        legacy_history = []
+        for msg in trimmed:
+            role = "user" if msg.get("role") == "user" else "model"
+            legacy_history.append({"role": role, "parts": [msg["content"]]})
+
+        chat_session = client_model.start_chat(history=legacy_history)
+        response = chat_session.send_message(
+            prompt,
+            generation_config=genai_legacy.types.GenerationConfig(
+                temperature=temp,
+                max_output_tokens=1024,
+            ),
+        )
+        return response.text
+
+
+def generate_llm_response(prompt: str, history: list, key: str, model: str, temp: float, sys_prompt: str, max_turns: int = 5) -> str:
     """
     Generate an LLM response using Google Gemini API if a valid key is provided,
-    otherwise smoothly fall back to a local educational simulation engine.
+    otherwise smoothly fall back to a transparent local demonstration engine.
     """
-    # Truncate history to sliding window limit
-    recent_history = history[-max_history_turns:]
-    
+    recent_history = _build_sliding_window(history, max_turns)
+
     if key and key.strip() and key != "your_gemini_api_key_here":
         try:
-            import google.generativeai as genai
-            genai.configure(api_key=key.strip())
-            
-            # Initialize generative model with system instruction
-            client_model = genai.GenerativeModel(
-                model_name=model,
-                system_instruction=sys_prompt
+            return _call_gemini_with_history(
+                prompt=prompt,
+                recent_history=recent_history,
+                key=key,
+                model_id=model,
+                temp=temp,
+                sys_prompt=sys_prompt,
             )
-            
-            # Format chat history for Google Gemini
-            chat_session = client_model.start_chat(history=[])
-            for msg in recent_history:
-                if msg["role"] == "user":
-                    # Simulate user turns
-                    pass
-            
-            response = client_model.generate_content(
-                f"{sys_prompt}\n\nUser Question: {prompt}",
-                generation_config=genai.types.GenerationConfig(
-                    temperature=temp,
-                    max_output_tokens=1024
-                )
-            )
-            return response.text
         except Exception as e:
-            return f"⚠️ **API Generation Error:** {str(e)}\n\n*(Falling back to offline mode...)*\n\n" + simulate_offline_response(prompt)
+            return (
+                f"⚠️ **API Generation Error:** {str(e)}\n\n"
+                f"*(Falling back to local demonstration mode)*\n\n"
+                + simulate_offline_response(prompt, recent_history)
+            )
     else:
-        return simulate_offline_response(prompt)
+        return simulate_offline_response(prompt, recent_history)
 
-def simulate_offline_response(prompt: str) -> str:
+
+def _extract_user_name(text: str) -> str:
+    """Extract name cleanly from phrases like 'My name is Rohith and ...'."""
+    import re
+    m = re.search(r"(?:my name is|i am|i'm)\s+([A-Z][a-zA-Z]+|[a-zA-Z]+)", text, re.IGNORECASE)
+    if m:
+        candidate = m.group(1).strip(".,!?")
+        if candidate.lower() not in {"studying", "pursuing", "a", "an", "the"}:
+            return candidate
+    return ""
+
+
+def simulate_offline_response(prompt: str, context: list = None) -> str:
     """
-    Offline educational response generator when no external API key is active.
+    Transparent offline demonstration response generator when no external API key is active.
+    Demonstrates sliding-window memory recall over the active context window.
     """
+    context = context or []
     p_lower = prompt.lower()
-    if "hello" in p_lower or "hi" in p_lower:
-        return "Hello! I am operating in **Local Demonstration Mode** (no external API key detected). You can test context memory, chat interface, and parameter controls!"
+    if "my name is" in p_lower:
+        name = _extract_user_name(prompt) or "there"
+        return (
+            f"Pleased to meet you, **{name}**! I have recorded your name in session history "
+            f"(Local Demonstration Mode — active context window holds {len(context)} prior messages)."
+        )
+    elif "what is my name" in p_lower or "who am i" in p_lower:
+        for msg in reversed(context):
+            if msg.get("role") == "user":
+                name = _extract_user_name(msg.get("content", ""))
+                if name:
+                    return f"Based on the active sliding context window, your name is **{name}**!"
+        return "I do not see your name within the current active sliding context window (it may not have been shared or may have aged out)."
+    elif "hello" in p_lower or "hi" in p_lower:
+        return "Hello! I am operating in **Local Demonstration Mode** (no external API key detected). You can test multi-turn context memory, sliding-window truncation, and parameter controls!"
     elif "transformer" in p_lower or "attention" in p_lower:
         return ("**Transformers & Self-Attention Overview:**\n\n"
                 "The Transformer architecture replaces recurrent neural networks with the self-attention mechanism:\n"
@@ -150,10 +235,11 @@ def simulate_offline_response(prompt: str) -> str:
                 "2. **Similarity Search:** Query embedding searches nearest chunk neighbors using Cosine Similarity.\n"
                 "3. **Synthesis:** Retrieved context is injected into the LLM prompt to eliminate hallucination.")
     else:
-        return (f"**Echo / Simulated Response:**\n\n"
+        return (f"**Local Demonstration Response:**\n\n"
                 f"You asked: *\"{prompt}\"*\n\n"
-                f"- **Context Status:** {len(st.session_state.messages)} messages recorded in session history.\n"
-                f"- **Mode:** Local Academic Mode (Provide a `GEMINI_API_KEY` in `.env` or sidebar to query live Gemini 1.5/2.0 models).")
+                f"- **Active Sliding Window:** {len(context)} prior messages passed to context.\n"
+                f"- **Total Session Transcript:** {len(st.session_state.messages)} messages.\n"
+                f"- **Mode:** Local Academic Mode (Provide a `GEMINI_API_KEY` in `.env` or sidebar to query live Gemini models).")
 
 # -----------------------------------------------------------------------------
 # Main Chat Display & Input
@@ -182,7 +268,8 @@ if user_query := st.chat_input("Type your message here..."):
                 key=api_key,
                 model=model_name,
                 temp=temperature,
-                sys_prompt=system_instruction
+                sys_prompt=system_instruction,
+                max_turns=max_history_turns,
             )
             st.markdown(response_text)
     
